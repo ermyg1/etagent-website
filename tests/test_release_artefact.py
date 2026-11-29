@@ -4,6 +4,7 @@ import shutil
 import stat
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -48,6 +49,19 @@ class ArtefactTests(unittest.TestCase):
             })
         with self.assertRaises(FileExistsError):
             self.package("create")
+
+    def test_build_to_deployment_handoff(self):
+        self.context.update(event="push", ref="refs/heads/main",
+                            workflow_ref="org/site/.github/workflows/release-build.yml@refs/heads/main")
+        self.package("create")
+        digest = release.digest(self.archive.read_bytes())
+        for job in ("preflight", "production"):
+            site = self.site.parent / job
+            artefact.extract_candidate(self.archive, site, self.context, digest)
+            self.assertEqual(artefact.inventory(site), artefact.inventory(self.site))
+            manifest = release.build_manifest(site, self.context["commit"])
+            release.verify(manifest, (site / "release-manifest.json").read_bytes(),
+                           lambda path: (site / (path.lstrip("/") or "index.html")).read_bytes(), attempts=1)
 
     def test_candidate_requires_main_push(self):
         self.assertEqual(artefact.classification("push", "refs/heads/main"), "release-candidate")
@@ -113,3 +127,171 @@ class ArtefactTests(unittest.TestCase):
             bundle.writestr("website/index.html", (self.site / "index.html").read_bytes())
         with self.assertRaisesRegex(ValueError, "inventory mismatch"):
             self.package("verify")
+
+
+class CandidateTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.zip = self.root / "candidate.zip"
+        self.out = self.root / "verified"
+        self.env = dict(GITHUB_REPOSITORY="org/site", CANDIDATE_COMMIT="ab" * 20,
+                        BUILD_RUN="123", BUILD_ATTEMPT="2", ARTIFACT_ID="456",
+                        ARTIFACT_DIGEST="de" * 32)
+        self.ctx, self.id, self.digest = artefact.candidate(self.env)
+        self.web = {
+            ".htaccess": b"config", "assets/main.js": b"js", "assets/main.css": b"css",
+            "index.html": b'<script src="/assets/main.js"></script><link rel="stylesheet" href="/assets/main.css">',
+        }
+
+    def entries(self):
+        hashes = {p: release.digest(b) for p, b in sorted(self.web.items())}
+        manifest = {"commit": self.ctx["commit"],
+                    "sha256": {"/" + p: h for p, h in hashes.items() if p != ".htaccess"}}
+        files = {"website/" + p: b for p, b in self.web.items()}
+        data = artefact.encoded(manifest)
+        files["website/release-manifest.json"] = data
+        hashes["release-manifest.json"] = release.digest(data)
+        inventory = artefact.encoded({"sha256": dict(sorted(hashes.items()))})
+        files["metadata/inventory.json"] = inventory
+        files["metadata/provenance.json"] = artefact.encoded({
+            **self.ctx, "classification": "release-candidate", "inventory_sha256": release.digest(inventory)})
+        return files
+
+    def write(self, files):
+        with zipfile.ZipFile(self.zip, "w") as z:
+            for path, data in files.items():
+                z.writestr(path, data)
+        return release.digest(self.zip.read_bytes())
+
+    def extract(self, digest):
+        artefact.extract_candidate(self.zip, self.out, self.ctx, digest)
+
+    def test_exact_bytes_and_fresh_destination(self):
+        digest = self.write(self.entries())
+        with self.assertRaisesRegex(ValueError, "digest"):
+            self.extract(self.digest)
+        self.assertFalse(self.out.exists())
+        self.extract(digest)
+        self.assertEqual({p.relative_to(self.out).as_posix(): p.read_bytes()
+                          for p in self.out.rglob("*") if p.is_file()},
+                         {p[8:]: b for p, b in self.entries().items() if p.startswith("website/")})
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            self.extract(digest)
+
+    def test_streaming_without_zip_read(self):
+        self.web["assets/main.js"] = b"x" * 4097
+        digest = self.write(self.entries())
+        with patch.object(artefact, "CHUNK", 128), patch.object(
+                zipfile.ZipFile, "read", side_effect=AssertionError("Unbounded ZIP read")):
+            self.extract(digest)
+        self.assertEqual((self.out / "assets/main.js").read_bytes(), self.web["assets/main.js"])
+
+    def test_archive_and_member_limits(self):
+        self.web["assets/main.js"] = b"x" * 4097
+        digest = self.write(self.entries())
+        for limit, value in (("MAX_ARCHIVE", 10), ("MAX_TOTAL", 10),
+                             ("MAX_ENTRIES", 1), ("MAX_MEMBER", 4096),
+                             ("MAX_EVIDENCE", 10)):
+            with self.subTest(limit=limit), patch.object(artefact, limit, value):
+                with self.assertRaisesRegex(ValueError, "limits"):
+                    self.extract(digest)
+                self.assertFalse(self.out.exists())
+
+    def test_zip_namespace_and_special_entries(self):
+        symlink = zipfile.ZipInfo("website/link.js")
+        symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
+        for bad in ("website/../escape.js", "/website/escape.js", "website/.env", "website/CON.js",
+                    "website/a//x.js", "website/a\\b.js", "website/src/a.js", "website/a.php",
+                    "website/ASSETS/x.js", "website/index.html/x.js", "metadata/other", symlink):
+            files = self.entries()
+            files[bad] = b"bad"
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.extract(self.write(files))
+            self.assertFalse(self.out.exists())
+        self.write(self.entries())
+        with zipfile.ZipFile(self.zip, "a") as z, self.assertWarns(UserWarning):
+            z.writestr("website/assets/main.js", b"js")
+        with self.assertRaises(ValueError):
+            self.extract(release.digest(self.zip.read_bytes()))
+        self.assertFalse(self.out.exists())
+
+    def test_every_member_bound_to_evidence(self):
+        for member in self.entries():
+            for remove in (False, True):
+                files = self.entries()
+                if remove:
+                    del files[member]
+                else:
+                    files[member] += b" "
+                with self.subTest(member=member, remove=remove), self.assertRaises(ValueError):
+                    self.extract(self.write(files))
+                self.assertFalse(self.out.exists())
+
+    def test_foreign_provenance_with_matching_archive_digest(self):
+        for key, value in (("commit", "ef" * 20), ("repository", "fork/site"),
+                           ("run_id", "124"), ("run_attempt", "1"), ("workflow_ref", "other"),
+                           ("ref", "refs/pull/1/merge"), ("event", "pull_request"),
+                           ("classification", "pr-validation"), ("inventory_sha256", "ab" * 32)):
+            files = self.entries()
+            provenance = json.loads(files["metadata/provenance.json"])
+            provenance[key] = value
+            files["metadata/provenance.json"] = artefact.encoded(provenance)
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "evidence"):
+                self.extract(self.write(files))
+            self.assertFalse(self.out.exists())
+
+    def test_valid_manifest_with_missing_entry_bundle(self):
+        del self.web["assets/main.js"]
+        with self.assertRaises(ValueError):
+            self.extract(self.write(self.entries()))
+        self.assertFalse(self.out.exists())
+
+    def test_invalid_selector(self):
+        for key, value in (("BUILD_RUN", "1/2"), ("BUILD_ATTEMPT", "0"), ("ARTIFACT_ID", "1,2"),
+                           ("CANDIDATE_COMMIT", "main"), ("ARTIFACT_DIGEST", "")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                artefact.candidate({**self.env, key: value})
+
+    def records(self):
+        repo = dict(full_name="org/site", id=9)
+        commit = self.ctx["commit"]
+        return [
+            dict(path=artefact.WORKFLOW, id=71),
+            dict(path=artefact.WORKFLOW, workflow_id=71, id=123, run_attempt=2, event="push",
+                 head_branch="main", head_sha=commit, repository=repo.copy(), head_repository=repo.copy(),
+                 status="completed", conclusion="success"),
+            dict(total_count=1, artifacts=[dict(id=456)]),
+            dict(id=456, name=f"release-{commit}-123-2.zip", expired=False,
+                 expires_at="2099-01-01T00:00:00Z", digest="sha256:" + self.digest,
+                 workflow_run=dict(id=123, repository_id=9, head_repository_id=9,
+                                   head_branch="main", head_sha=commit)),
+        ]
+
+    def check(self, records):
+        base = "repos/org/site/actions"
+        name = f"release-{self.ctx['commit']}-123-2.zip"
+        api = dict(zip([f"{base}/workflows/release-build.yml", f"{base}/runs/123/attempts/2",
+                        f"{base}/runs/123/artifacts?name={name}&per_page=2", f"{base}/artifacts/456"], records))
+        artefact.verify_metadata(self.ctx, self.id, self.digest, api.__getitem__)
+
+    def test_run_and_artifact_identity(self):
+        self.check(self.records())
+        for index, key, value in (
+                (0, "path", "other.yml"), (1, "workflow_id", 1), (1, "path", "untrusted.yml"),
+                (1, "event", "pull_request"), (1, "head_branch", "other"), (1, "id", 124),
+                (1, "run_attempt", 1), (1, "head_sha", "ff" * 20), (1, "status", "in_progress"),
+                (1, "conclusion", "failure"), (1, "head_repository", {"full_name": "fork/site"}),
+                (2, "total_count", 2), (2, "artifacts", []), (2, "artifacts", [{"id": 2}]),
+                (3, "expired", True), (3, "expires_at", "2000-01-01T00:00:00Z"),
+                (3, "name", "release.zip"), (3, "id", 1), (3, "digest", "sha256:" + "00" * 32)):
+            records = self.records()
+            records[index][key] = value
+            with self.subTest(index=index, key=key), self.assertRaises(ValueError):
+                self.check(records)
+        for key in self.records()[3]["workflow_run"]:
+            records = self.records()
+            records[3]["workflow_run"][key] = "mismatch"
+            with self.subTest(source=key), self.assertRaises(ValueError):
+                self.check(records)
