@@ -54,16 +54,20 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build_manifest(directory, commit):
-    if not re.fullmatch("[0-9a-f]{40}", commit):
-        raise ValueError("Expected a complete Git commit SHA")
-    html = (directory / "index.html").read_bytes()
+def entry_assets(html):
     assets = EntryAssets()
     assets.feed(html.decode("utf-8"))
     assets.close()
     if not (any(p.endswith((".js", ".mjs")) for p in assets.paths)
             and any(p.endswith(".css") for p in assets.paths)):
         raise ValueError("Expected JavaScript and CSS references in built HTML")
+    return assets.paths
+
+
+def build_manifest(directory, commit):
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("Expected a complete Git commit SHA")
+    assets = entry_assets((directory / "index.html").read_bytes())
     files = {}
     for item in sorted(directory.rglob("*"), key=lambda p: p.as_posix()):
         relative = item.relative_to(directory)
@@ -81,7 +85,7 @@ def build_manifest(directory, commit):
         if not item.is_file() or item.suffix.lower() not in PUBLIC_SUFFIXES:
             raise ValueError(f"Unexpected file in build: {path}")
         files[path] = digest(item.read_bytes())
-    for path in sorted(assets.paths - files.keys()):
+    for path in sorted(assets - files.keys()):
         raise FileNotFoundError(f"Missing entry bundle: {path}")
     return {"commit": commit, "sha256": files}
 
