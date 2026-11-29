@@ -63,6 +63,52 @@ class ArtefactTests(unittest.TestCase):
             release.verify(manifest, (site / "release-manifest.json").read_bytes(),
                            lambda path: (site / (path.lstrip("/") or "index.html")).read_bytes(), attempts=1)
 
+    def test_c03_producer_to_c04_consumer(self):
+        producer = {
+            "commit": self.context["commit"],
+            "repository": "org/site",
+            "event": "push",
+            "ref": "refs/heads/main",
+            "run_id": "12",
+            "run_attempt": "2",
+            "workflow_ref": (
+                "org/site/.github/workflows/"
+                "release-build.yml@refs/heads/main"
+            ),
+        }
+
+        artefact.package(
+            "create", self.site, self.archive, producer
+        )
+
+        digest = release.digest(self.archive.read_bytes())
+
+        consumer, _, expected_digest = artefact.candidate({
+            "GITHUB_REPOSITORY": "org/site",
+            "CANDIDATE_COMMIT": producer["commit"],
+            "BUILD_RUN": "12",
+            "BUILD_ATTEMPT": "2",
+            "ARTIFACT_ID": "456",
+            "ARTIFACT_DIGEST": digest,
+        })
+
+        self.assertEqual(producer, consumer)
+        self.assertEqual(
+            artefact.encoded(producer),
+            artefact.encoded(consumer),
+        )
+
+        destination = self.site.parent / "verified-c03"
+        artefact.extract_candidate(
+            self.archive, destination, consumer,
+            expected_digest
+        )
+
+        self.assertEqual(
+            artefact.inventory(destination),
+            artefact.inventory(self.site),
+        )
+
     def test_candidate_requires_main_push(self):
         self.assertEqual(artefact.classification("push", "refs/heads/main"), "release-candidate")
         for event, ref in (("pull_request", "refs/heads/main"), ("push", "refs/pull/10/merge"),

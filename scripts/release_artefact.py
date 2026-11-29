@@ -162,8 +162,10 @@ def candidate(env):
             or not re.fullmatch("[a-f0-9]{64}", digest)
             or not all(re.fullmatch("[1-9][0-9]*", n) for n in (run, attempt, artifact))):
         raise ValueError("Invalid release receipt")
-    context = dict(repository=repo, commit=commit, run_id=run, run_attempt=attempt,
+    # Preserve the original C03 producer's JSON field order.
+    context = dict(commit=commit, repository=repo,
                    event="push", ref="refs/heads/main",
+                   run_id=run, run_attempt=attempt,
                    workflow_ref=f"{repo}/{WORKFLOW}@refs/heads/main")
     return context, artifact, digest
 
@@ -262,11 +264,14 @@ def extract_candidate(archive, destination, context, digest):
                           "inventory_sha256": release.digest(inventory_bytes)}
             public = {"/" + p: h for p, h in hashes.items() if p not in (".htaccess", "release-manifest.json")}
             manifest = {"commit": context["commit"], "sha256": public}
-            if (read_evidence(bundle, names["metadata/inventory.json"]) != inventory_bytes
-                    or read_evidence(bundle, names["metadata/provenance.json"]) != encoded(provenance)
-                    or read_evidence(bundle, names["website/release-manifest.json"]) != encoded(manifest)
-                    or not release.entry_assets(read_evidence(bundle, names["website/index.html"])) <= public.keys()):
-                raise ValueError("Release evidence mismatch")
+            if read_evidence(bundle, names["metadata/inventory.json"]) != inventory_bytes:
+                raise ValueError("Release inventory evidence mismatch")
+            if read_evidence(bundle, names["metadata/provenance.json"]) != encoded(provenance):
+                raise ValueError("Release provenance evidence mismatch")
+            if read_evidence(bundle, names["website/release-manifest.json"]) != encoded(manifest):
+                raise ValueError("Release manifest evidence mismatch")
+            if not release.entry_assets(read_evidence(bundle, names["website/index.html"])) <= public.keys():
+                raise ValueError("Release entry asset evidence mismatch")
             with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
                 site = Path(temp) / "website"
                 for path in hashes:
