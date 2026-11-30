@@ -29,3 +29,12 @@ Do not check future gates merely because offline validation passed. No manual ho
 - [ ] Durable atomic replay state, trusted time and authenticated human authority established separately before any live execution.
 
 Offline structural validation is not publication or rollback authorisation.
+
+## D04-D offline publication evidence
+
+- [ ] Synthetic trace binds candidate, decision, request, destination and deployment identity; inconsistent transitions fail closed.
+- [ ] All expected public bytes, manifest and ten SPA routes plus unknown-route fallback match in one supplied observation set.
+- [ ] Ambiguous or incomplete outcomes require reconciliation; no automatic retry or inferred rollback.
+- [ ] Independently authenticate live provider outcome, fresh HTTP observations and browser rendering before making any publication claim.
+
+Offline fixture matching does not satisfy live publication, recovery or readiness gates.
