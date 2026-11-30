@@ -21,3 +21,11 @@
 - [ ] Canonical-domain redirect and DNS verified under separate authorised migration scope.
 
 Do not check future gates merely because offline validation passed. No manual hosting upload or historical workflow bypass is permitted.
+
+## D04-C offline approval contract
+
+- [ ] Independently retained expected request inputs match the canonical Impact Summary and decision digest.
+- [ ] Structural decision validation rejects substitution, denial, expiry and replay.
+- [ ] Durable atomic replay state, trusted time and authenticated human authority established separately before any live execution.
+
+Offline structural validation is not publication or rollback authorisation.

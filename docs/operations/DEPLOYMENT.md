@@ -30,3 +30,9 @@ New builds use the `cloudflare-pages-v1` profile (`_redirects`, no `.htaccess`).
 The production workflow fails closed. D04 must establish authenticated transport, candidate-bound approval and Impact Summary, destination validation, durable rollback and publication evidence. D05 must establish readiness; actual migration requires separate explicit authority. See [Cloudflare](CLOUDFLARE.md), [legacy Hostinger](HOSTINGER.md) and [release checklist](RELEASE_CHECKLIST.md).
 
 A verified candidate is not a verified publication. Any future publication record must identify the actual provider deployment, approved candidate, destination, outcome and live verification. A failed post-publication check is not evidence of rollback.
+
+## Offline decision contract (D04-C)
+
+`deployment_approval.impact_summary` generates immutable canonical ASCII JSON bytes with sorted keys and compact separators. Its SHA-256 binds the candidate, exact destination, operation, policy, consequences and request lifetime. The caller must independently retain the expected candidate, operation, request ID, creation time and expiry; `validate_decision` reconstructs the expected summary from those inputs, not from submitted lifetime fields. Its `now` input is for offline deterministic validation, not trusted production time. Identity and authority references are assertions only. Candidate metadata and archived digests are not authenticated by this module.
+
+`MemoryReplayState` atomically consumes both identifiers within one shared instance. It does not survive restarts or coordinate across instances or processes. A production integration requires authenticated human identity and authority, trusted time, durable atomic replay state, authenticated candidate provenance, fresh destination evidence and separate readiness and migration authority. Both publication and rollback remain disabled.
