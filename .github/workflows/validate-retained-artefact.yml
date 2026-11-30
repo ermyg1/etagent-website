@@ -82,5 +82,7 @@ jobs:
             echo "- Expected SHA-256: $ARTIFACT_DIGEST"
             echo "- Verified SHA-256: $ARTIFACT_DIGEST"
             echo "- Integrity verification: PASSED"
+            echo "- Publication: NOT PERFORMED"
+            echo "- Live website verification: NOT PERFORMED"
             echo "- Production authorisation: NOT GRANTED"
           } >> "$GITHUB_STEP_SUMMARY"

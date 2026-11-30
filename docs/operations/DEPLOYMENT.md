@@ -1,96 +1,32 @@
 # Deployment
 
-This is the authoritative deployment guide for the E.T Agent Website.
+## Current authority
 
-## Local Development
+Production publication is blocked. Cloudflare Pages is the selected migration target, not an active production deployment pathway. The existing Hostinger service must remain unchanged until separately authorised migration and credential retirement. Do not dispatch historical deployment workflows, manually upload files, change DNS or use deployment credentials to work around the blocker.
 
-Install dependencies:
+## Local engineering
 
-```sh
-npm install
-```
-
-Start the local development server:
+Use the pinned Node/npm versions in `package.json` and CI. In an approved development checkout:
 
 ```sh
-npm run dev
-```
-
-Run lint checks:
-
-```sh
+npm ci
 npm run lint
-```
-
-Build the production package:
-
-```sh
+python3 -B -m unittest discover -s tests -p 'test_*.py'
 npm run build
+npm run test:governance
+python3 -B scripts/release.py generate "$(git rev-parse HEAD)" --directory dist
 ```
 
-## Production Deployment
+Local output is not an authorised release candidate. The retained release build workflow packages a fresh validated build from the exact source commit. Only successful protected-main push builds qualify as release candidates; PR validation does not.
 
-Production deployments use the generated contents of `dist/`.
+## Candidate verification
 
-Every production deployment requires `dist/` to include:
+Use **Retained artefact integration validation** with the exact main commit, build run, attempt, artefact ID and SHA-256 from the retained build receipt. It authenticates GitHub metadata, downloads and verifies the original ZIP and extracts the website to a fresh destination. The ZIP binds all website bytes (including hosting controls) to inventory and provenance evidence. It does not publish, authorise deployment or establish live website integrity.
 
-- `index.html`
-- `assets/`
-- `.htaccess`
-- `release-manifest.json`
+New builds use the `cloudflare-pages-v1` profile (`_redirects`, no `.htaccess`). The verifier also accepts historical `legacy-apache` artefacts for integrity review only. Never convert an approved candidate by removing or replacing its files. Only the exact new profile is eligible for future Pages deployment design.
 
-Do not upload the repository root, source files, `src/`, `node_modules/`, or
-configuration files to production hosting. Only the built deployment package is
-uploaded.
+## Publication boundary
 
-## Deploying to Hostinger
+The production workflow fails closed. D04 must establish authenticated transport, candidate-bound approval and Impact Summary, destination validation, durable rollback and publication evidence. D05 must establish readiness; actual migration requires separate explicit authority. See [Cloudflare](CLOUDFLARE.md), [legacy Hostinger](HOSTINGER.md) and [release checklist](RELEASE_CHECKLIST.md).
 
-Use the manual **Deploy Production** workflow on `main`. Its default
-verification-only mode checks SSH and the target directory. Selecting
-`verification_only=false` builds and uploads the site. The workflow reports
-success after rsync uploads the build, SSH confirms the remote index exists,
-and one verification pass matches the public manifest byte for byte, the homepage,
-and every public build file against the local build. This includes lazy-loaded
-bundles, images, bundled fonts, robots.txt and sitemap.xml. The manifest lists
-paths in sorted order and omits itself. The server configuration file
-`.htaccess` is uploaded but excluded from public checks. Unexpected file types,
-development paths and symbolic links stop manifest generation before upload.
-
-**A post-upload verification failure does not automatically roll back production.**
-The uploaded files may already be serving traffic. Use the deployment summary to
-identify which check failed, then inspect the reported path, hosting target and CDN
-before deciding whether an authorised retry or recovery is needed.
-
-For an authorised manual upload, start with a clean checkout of the approved
-`main` commit and a fresh build directory.
-
-1. Build production and generate the manifest:
-
-   ```sh
-   npm ci
-   npm run build
-   python3 scripts/release.py generate "$(git rev-parse HEAD)"
-   ```
-
-2. Open `dist/`.
-3. Verify `dist/` contains:
-   - `index.html`
-   - `assets/`
-   - `.htaccess`
-   - `release-manifest.json`
-4. Delete the old `assets/` folder from Hostinger.
-5. Upload the new `assets/` folder.
-6. Replace `index.html`.
-7. Upload all remaining files and directories from the build, including `robots.txt`,
-   `sitemap.xml`, `.htaccess` and `release-manifest.json`, preserving their paths.
-8. Clear Hostinger Cache.
-9. From the same checkout and build, run
-   `python3 scripts/release.py verify "$(git rev-parse HEAD)"`. Resolve any
-   verification failure before declaring the release complete. Verify these routes:
-   - `/`
-   - `/governance-model`
-   - `/governance-demo`
-   - `/trust`
-10. Verify Desktop.
-11. Verify Mobile.
-12. Deployment complete.
+A verified candidate is not a verified publication. Any future publication record must identify the actual provider deployment, approved candidate, destination, outcome and live verification. A failed post-publication check is not evidence of rollback.

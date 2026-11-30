@@ -15,12 +15,32 @@ from urllib.request import HTTPRedirectHandler, build_opener
 ORIGIN = "https://etagent.io"
 MANIFEST = "/release-manifest.json"
 
-# Unexpected files must stop generation because rsync uploads the entire build.
+# Unexpected files must stop generation because the whole build is retained.
 PUBLIC_SUFFIXES = frozenset("""
     .html .css .js .mjs .json .webmanifest .txt .xml .wasm
     .avif .bmp .gif .ico .jpeg .jpg .png .svg .webp
     .eot .otf .ttf .woff .woff2 .mp3 .mp4 .ogg .webm .pdf
 """.split())
+HOSTING_CONTROLS = frozenset({".htaccess", "_redirects"})
+PAGES_CONTROL = b"# E.T Agent Pages v1: native SPA fallback; no path redirects.\n"
+
+
+def hosting_profile(hashes):
+    """Identify an exact retained format without changing historical evidence."""
+    controls = HOSTING_CONTROLS.intersection(hashes)
+    if controls == {".htaccess"}:
+        return "legacy-apache"
+    if controls == {"_redirects"}:
+        if hashes["_redirects"] != digest(PAGES_CONTROL):
+            raise ValueError("Unexpected Pages routing configuration")
+        if any(p.split("/")[0].lower() in {"_worker.js", "_headers", "_routes.json"} for p in hashes):
+            raise ValueError("Unexpected Pages runtime configuration")
+        if any(p.lower() == "404.html" for p in hashes):
+            raise ValueError("Root 404 disables Pages SPA fallback")
+        return "cloudflare-pages-v1"
+    raise ValueError("Expected exactly one hosting control file")
+
+
 DEVELOPMENT_DIRS = {"src", "node_modules", "scripts", "tests", "__pycache__"}
 
 
@@ -69,14 +89,17 @@ def build_manifest(directory, commit):
         raise ValueError("Expected a complete Git commit SHA")
     assets = entry_assets((directory / "index.html").read_bytes())
     files = {}
+    controls = {}
     for item in sorted(directory.rglob("*"), key=lambda p: p.as_posix()):
         relative = item.relative_to(directory)
         path = "/" + relative.as_posix()
         if item.is_symlink():
             raise ValueError(f"Unexpected symbolic link in build: {path}")
-        if path in (MANIFEST, "/.htaccess"):
+        if path == MANIFEST or relative.as_posix() in HOSTING_CONTROLS:
             if not item.is_file():
                 raise ValueError(f"Expected a regular file: {path}")
+            if path != MANIFEST:
+                controls[relative.as_posix()] = digest(item.read_bytes())
             continue
         if any(part.startswith(".") or part in DEVELOPMENT_DIRS for part in relative.parts):
             raise ValueError(f"Unexpected development path in build: {path}")
@@ -85,6 +108,7 @@ def build_manifest(directory, commit):
         if not item.is_file() or item.suffix.lower() not in PUBLIC_SUFFIXES:
             raise ValueError(f"Unexpected file in build: {path}")
         files[path] = digest(item.read_bytes())
+    hosting_profile({**controls, **{p[1:]: h for p, h in files.items()}})
     for path in sorted(assets - files.keys()):
         raise FileNotFoundError(f"Missing entry bundle: {path}")
     return {"commit": commit, "sha256": files}
@@ -136,6 +160,8 @@ def main():
     if args.mode == "generate":
         (args.directory / MANIFEST[1:]).write_bytes(encoded)
     else:
+        if (args.directory / "_redirects").exists():
+            raise ValueError("Pages publication verification is not enabled; D04 required")
         verify(manifest, encoded)
         print(f"Verified public release {args.commit}")
 
