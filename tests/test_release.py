@@ -118,3 +118,33 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 release.verify(self.manifest, self.encoded, fetch, 2, 0)
             self.assertEqual(fetch.call_count, 2)
+
+    def test_pages_profile_manifest_preserves_public_hashes(self):
+        (self.root / ".htaccess").unlink()
+        (self.root / "_redirects").write_bytes(release.PAGES_CONTROL)
+        self.assertEqual(release.build_manifest(self.root, self.commit), self.manifest)
+
+    def test_pages_profile_rejects_ambiguous_or_unsafe_controls(self):
+        (self.root / "_redirects").write_bytes(release.PAGES_CONTROL)
+        with self.assertRaises(ValueError):
+            release.build_manifest(self.root, self.commit)
+        (self.root / ".htaccess").unlink()
+        for name, data in (("404.html", b"not found"), ("_headers", b"unexpected"),
+                           ("_worker.js", b"unexpected")):
+            item = self.root / name
+            item.write_bytes(data)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                release.build_manifest(self.root, self.commit)
+            item.unlink()
+        (self.root / "_redirects").write_bytes(b"/* /index.html 200")
+        with self.assertRaises(ValueError):
+            release.build_manifest(self.root, self.commit)
+
+    def test_pages_cli_cannot_claim_publication(self):
+        (self.root / ".htaccess").unlink()
+        (self.root / "_redirects").write_bytes(release.PAGES_CONTROL)
+        result = subprocess.run([sys.executable, "scripts/release.py", "verify", self.commit,
+                                 "--directory", str(self.root)], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Pages publication verification is not enabled", result.stderr)
+        self.assertNotIn("Verified public release", result.stdout)

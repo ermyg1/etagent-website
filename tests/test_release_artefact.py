@@ -132,7 +132,7 @@ class ArtefactTests(unittest.TestCase):
             link.unlink()
 
     def test_missing_files_and_tampered_inputs(self):
-        for name in (".htaccess", "release-manifest.json", "assets/main.js", "index.html", "robots.txt"):
+        for name in ("_redirects", "release-manifest.json", "assets/main.js", "index.html", "robots.txt"):
             item = self.site / name
             original = item.read_bytes()
             item.unlink()
@@ -147,7 +147,7 @@ class ArtefactTests(unittest.TestCase):
         self.package("create")
         with zipfile.ZipFile(self.archive) as bundle:
             files = {p: bundle.read(p) for p in bundle.namelist()}
-        for path in ("website/.htaccess", "website/release-manifest.json", "website/assets/main.js",
+        for path in ("website/_redirects", "website/release-manifest.json", "website/assets/main.js",
                      "metadata/inventory.json", "metadata/provenance.json", "../extra"):
             for replacement in ([None, b"changed"] if path in files else [b"extra"]):
                 with zipfile.ZipFile(self.archive, "w") as bundle:
@@ -161,7 +161,7 @@ class ArtefactTests(unittest.TestCase):
         with zipfile.ZipFile(self.archive, "w") as bundle:
             for name, data in files.items():
                 entry = zipfile.ZipInfo(name)
-                if name == "website/.htaccess":
+                if name == "website/_redirects":
                     entry.external_attr = (stat.S_IFLNK | 0o777) << 16
                 bundle.writestr(entry, data)
         with self.assertRaises(ValueError):
@@ -194,7 +194,7 @@ class CandidateTests(unittest.TestCase):
     def entries(self):
         hashes = {p: release.digest(b) for p, b in sorted(self.web.items())}
         manifest = {"commit": self.ctx["commit"],
-                    "sha256": {"/" + p: h for p, h in hashes.items() if p != ".htaccess"}}
+                    "sha256": {"/" + p: h for p, h in hashes.items() if p not in release.HOSTING_CONTROLS}}
         files = {"website/" + p: b for p, b in self.web.items()}
         data = artefact.encoded(manifest)
         files["website/release-manifest.json"] = data
@@ -225,6 +225,31 @@ class CandidateTests(unittest.TestCase):
                          {p[8:]: b for p, b in self.entries().items() if p.startswith("website/")})
         with self.assertRaisesRegex(ValueError, "fresh"):
             self.extract(digest)
+
+    def test_pages_candidate_and_hosting_control_integrity(self):
+        del self.web[".htaccess"]
+        self.web["_redirects"] = release.PAGES_CONTROL
+        files = self.entries()
+        for member in ("website/_redirects",):
+            changed = dict(files)
+            changed[member] += b"changed"
+            with self.assertRaises(ValueError):
+                self.extract(self.write(changed))
+        self.extract(self.write(files))
+        self.assertEqual((self.out / "_redirects").read_bytes(), release.PAGES_CONTROL)
+        self.assertFalse((self.out / ".htaccess").exists())
+
+    def test_pages_candidate_rejects_invalid_profiles(self):
+        original = dict(self.web)
+        for controls in ({}, {".htaccess": b"config", "_redirects": release.PAGES_CONTROL},
+                         {"_redirects": b"/* /index.html 200"},
+                         {"_redirects": release.PAGES_CONTROL, "404.html": b"not found"},
+                         {"_redirects": release.PAGES_CONTROL, "assets/_redirects": b"bad"}):
+            self.web = {p: b for p, b in original.items() if p != ".htaccess"}
+            self.web.update(controls)
+            with self.subTest(controls=controls), self.assertRaises(ValueError):
+                self.extract(self.write(self.entries()))
+            self.assertFalse(self.out.exists())
 
     def test_streaming_without_zip_read(self):
         self.web["assets/main.js"] = b"x" * 4097

@@ -62,7 +62,8 @@ def inventory(directory):
                 raise ValueError(f"Unexpected file type: {path}")
 
     visit(directory)
-    for required in (".htaccess", "index.html", "release-manifest.json"):
+    release.hosting_profile(files)
+    for required in ("index.html", "release-manifest.json"):
         if required not in files:
             raise ValueError(f"Missing required file: {required}")
     return dict(sorted(files.items()))
@@ -70,6 +71,8 @@ def inventory(directory):
 
 def evidence(directory, context):
     hashes = inventory(directory)
+    if release.hosting_profile(hashes) != "cloudflare-pages-v1":
+        raise ValueError("New builds require the Pages hosting profile")
     public = Path(__file__).resolve().parents[1] / "public"
     for item in public.rglob("*"):
         if item.is_symlink():
@@ -242,7 +245,7 @@ def extract_candidate(archive, destination, context, digest):
                     validate_component(component, path)
                     if component.lower() in release.DEVELOPMENT_DIRS:
                         raise ValueError("Development path in ZIP")
-                if path != ".htaccess" and Path(path).suffix.lower() not in release.PUBLIC_SUFFIXES:
+                if path not in release.HOSTING_CONTROLS and Path(path).suffix.lower() not in release.PUBLIC_SUFFIXES:
                     raise ValueError("Unexpected website file")
                 hashes[path] = stream_member(bundle, e)
 
@@ -255,14 +258,15 @@ def extract_candidate(archive, destination, context, digest):
                     if (prefixes.setdefault(prefix.lower(), prefix) != prefix
                             or (i < len(parts) and prefix in hashes)):
                         raise ValueError("Conflicting website paths")
-            required = {".htaccess", "release-manifest.json", "index.html"}
+            release.hosting_profile(hashes)
+            required = {"release-manifest.json", "index.html"}
             if not required <= hashes.keys() or not metadata <= names.keys():
                 raise ValueError("Missing required release content")
             hashes = dict(sorted(hashes.items()))
             inventory_bytes = encoded({"sha256": hashes})
             provenance = {**context, "classification": "release-candidate",
                           "inventory_sha256": release.digest(inventory_bytes)}
-            public = {"/" + p: h for p, h in hashes.items() if p not in (".htaccess", "release-manifest.json")}
+            public = {"/" + p: h for p, h in hashes.items() if p not in release.HOSTING_CONTROLS and p != "release-manifest.json"}
             manifest = {"commit": context["commit"], "sha256": public}
             if read_evidence(bundle, names["metadata/inventory.json"]) != inventory_bytes:
                 raise ValueError("Release inventory evidence mismatch")

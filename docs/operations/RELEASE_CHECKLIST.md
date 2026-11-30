@@ -1,50 +1,23 @@
-# Release Checklist
+# Governed release checklist
 
-Use this checklist for every production release of the E.T Agent Website.
+## Offline engineering and retained candidate
 
-## Repository
+- [ ] Approved source scope and clean reviewed commit.
+- [ ] Pinned dependencies (`npm ci`), lint, claims, Python and governance tests, TypeScript and Vite build pass.
+- [ ] Fresh protected-main push build retained; PR builds are not release candidates.
+- [ ] Exact commit, run, attempt, artefact ID and SHA-256 authenticated.
+- [ ] ZIP inventory, provenance, public manifest and entry assets verified; fresh extraction.
+- [ ] New candidate has exact Pages profile, no legacy Apache configuration or unexpected runtime controls.
+- [ ] Validation receipt explicitly records no publication or production authorisation.
 
-- [ ] `git status` clean
-- [ ] Correct branch
-- [ ] Latest changes pulled
+## Future release gates — currently blocked
 
-## Build
+- [ ] Authenticated destination and fresh provider evidence verified.
+- [ ] Candidate-bound Impact Summary and explicit human authorisation.
+- [ ] Durable, verified rollback candidate and recovery procedure.
+- [ ] D05 readiness acceptance and separate migration authority.
+- [ ] Actual publication identifier and provider outcome recorded.
+- [ ] Live public bytes, canonical URLs, direct SPA routes, mobile and desktop behaviour verified.
+- [ ] Canonical-domain redirect and DNS verified under separate authorised migration scope.
 
-- [ ] `npm install`
-- [ ] `npm run lint`
-- [ ] `npm run build`
-
-## Deployment Package
-
-- [ ] `index.html` exists
-- [ ] `assets/` exists
-- [ ] `.htaccess` exists
-
-## Deployment
-
-- [ ] `assets/` replaced
-- [ ] `index.html` replaced
-- [ ] `.htaccess` uploaded
-
-## Hostinger
-
-- [ ] Cache cleared
-
-## Verification
-
-- [ ] Homepage
-- [ ] Governance model
-- [ ] Governance demo
-- [ ] Trust centre
-
-## Desktop
-
-- [ ] Verified
-
-## Mobile
-
-- [ ] Verified
-
-## Release
-
-- [ ] Deployment successful
+Do not check future gates merely because offline validation passed. No manual hosting upload or historical workflow bypass is permitted.
