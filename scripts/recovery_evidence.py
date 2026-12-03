@@ -279,13 +279,15 @@ class RecoveryStore:
             db.execute('INSERT INTO events VALUES (?,?,?,?,?,?,?,?)',
                        (attempt_id, 1, 'attempted', None, sha(summary), summary,
                         '0'*64, event_hash))
+            receipt = self._receipt(db, attempt_id)
             db.execute('COMMIT')
+            return receipt
         except (ValueError, sqlite3.Error):
-            db.execute('ROLLBACK')
+            if db.in_transaction:
+                db.execute('ROLLBACK')
             raise ValueError('recovery attempt rejected; no retry authorised') from None
         finally:
             db.close()
-        return self.receipt(attempt_id)
 
     def advance(self, *, attempt_id, state, provider_deployment_id, evidence):
         """Record caller-supplied offline outcome evidence; no provider observation is made."""
@@ -335,13 +337,15 @@ class RecoveryStore:
             db.execute('INSERT INTO events VALUES (?,?,?,?,?,?,?,?)',
                        (attempt_id, number+1, state, provider_deployment_id,
                         evidence_sha, evidence, previous_hash, new_hash))
+            receipt = self._receipt(db, attempt_id)
             db.execute('COMMIT')
+            return receipt
         except (ValueError, sqlite3.Error):
-            db.execute('ROLLBACK')
+            if db.in_transaction:
+                db.execute('ROLLBACK')
             raise ValueError('invalid recovery evidence; unresolved state preserved') from None
         finally:
             db.close()
-        return self.receipt(attempt_id)
 
     def verify_restoration(self, *, attempt_id, inventory, candidate, observations):
         """Validate *synthetic* public responses for completed recovery only."""
@@ -398,64 +402,73 @@ class RecoveryStore:
             db.execute('INSERT INTO events VALUES (?,?,?,?,?,?,?,?)',
                 (attempt_id, number+1, new_state, row[1], evidence_digest,
                  observation_evidence, previous_hash, new_hash))
+            receipt = self._receipt(db, attempt_id)
             db.execute('COMMIT')
+            return receipt
         except (ValueError, sqlite3.Error, TypeError):
-            db.execute('ROLLBACK')
+            if db.in_transaction:
+                db.execute('ROLLBACK')
             raise ValueError('invalid verification evidence; completed state preserved') from None
         finally:
             db.close()
-        return self.receipt(attempt_id)
 
     def receipt(self, attempt_id):
         uuid(attempt_id)
         db = self._db()
         try:
-            row = db.execute('SELECT request_id, approval_id, source_deployment_id, '
-                'target_deployment_id, status, provider_deployment_id, summary_sha256, '
-                'decision_sha256, summary_bytes, decision_bytes, source_receipt_bytes, '
-                'target_receipt_bytes, archive_receipt_bytes FROM attempts WHERE attempt_id=?',
-                (attempt_id,)).fetchone()
-            require(row is not None, 'unknown recovery attempt')
-            require(sha(row[8]) == row[6] and sha(row[9]) == row[7] and
-                    sha(row[10]) == db.execute('SELECT source_receipt_sha256 FROM attempts '
-                                                'WHERE attempt_id=?', (attempt_id,)).fetchone()[0] and
-                    sha(row[11]) == db.execute('SELECT target_receipt_sha256 FROM attempts '
-                                                'WHERE attempt_id=?', (attempt_id,)).fetchone()[0],
-                    'stored request evidence differs from digests')
-            require(approval._read(row[8])['archive_verification_sha256'] == sha(row[12]),
-                    'stored archive evidence differs from approved summary')
-            entries = db.execute('SELECT seq, state, provider_deployment_id, '
-                'evidence_sha256, evidence_bytes, prior_hash, entry_hash FROM events '
-                'WHERE attempt_id=? ORDER BY seq', (attempt_id,)).fetchall()
-            prior = '0'*64
-            for expected_seq, (seq, state, provider_id, evidence_hash, evidence_bytes, previous, entry_hash) in enumerate(entries, 1):
-                require(seq == expected_seq and previous == prior and
-                        sha(evidence_bytes) == evidence_hash,
-                        'broken recovery evidence chain')
-                require(sha(approval._encode({'attempt_id': attempt_id,
-                    'seq': seq, 'state': state, 'provider_deployment_id': provider_id,
-                    'evidence_sha256': evidence_hash, 'prior_hash': prior})) == entry_hash,
-                    'recovery evidence hash mismatch')
-                prior = entry_hash
-            require(entries and entries[0][0] == 1 and entries[-1][1] == row[4],
-                    'inconsistent recovery evidence')
-            return {'classification': 'offline-durable-recovery-receipt/v1',
-                'attempt_id': attempt_id, 'request_id': row[0], 'approval_id': row[1],
-                'source_deployment_id': row[2], 'target_deployment_id': row[3],
-                'outcome': row[4], 'provider_deployment_id': row[5],
-                'summary_sha256': row[6], 'decision_sha256': row[7],
-                'event_count': len(entries), 'last_event_hash': prior,
-                'reconciliation_required': row[4] in UNRESOLVED,
-                'automatic_retry_allowed': False, 'rollback_authorised': False,
-                'rollback_performed': False, 'provider_outcome_authenticated': False,
-                'live_restoration_verified': False, 'human_authority_authenticated': False}
+            db.execute('BEGIN')
+            return self._receipt(db, attempt_id)
         finally:
             db.close()
+
+    def _receipt(self, db, attempt_id):
+        """Read and validate a receipt in the caller's SQLite snapshot."""
+        row = db.execute('SELECT request_id, approval_id, source_deployment_id, '
+            'target_deployment_id, status, provider_deployment_id, summary_sha256, '
+            'decision_sha256, summary_bytes, decision_bytes, source_receipt_bytes, '
+            'target_receipt_bytes, archive_receipt_bytes FROM attempts WHERE attempt_id=?',
+            (attempt_id,)).fetchone()
+        require(row is not None, 'unknown recovery attempt')
+        require(sha(row[8]) == row[6] and sha(row[9]) == row[7] and
+                sha(row[10]) == db.execute('SELECT source_receipt_sha256 FROM attempts '
+                                            'WHERE attempt_id=?', (attempt_id,)).fetchone()[0] and
+                sha(row[11]) == db.execute('SELECT target_receipt_sha256 FROM attempts '
+                                            'WHERE attempt_id=?', (attempt_id,)).fetchone()[0],
+                'stored request evidence differs from digests')
+        require(approval._read(row[8])['archive_verification_sha256'] == sha(row[12]),
+                'stored archive evidence differs from approved summary')
+        entries = db.execute('SELECT seq, state, provider_deployment_id, '
+            'evidence_sha256, evidence_bytes, prior_hash, entry_hash FROM events '
+            'WHERE attempt_id=? ORDER BY seq', (attempt_id,)).fetchall()
+        prior = '0'*64
+        for expected_seq, (seq, state, provider_id, evidence_hash, evidence_bytes, previous, entry_hash) in enumerate(entries, 1):
+            require(seq == expected_seq and previous == prior and
+                    sha(evidence_bytes) == evidence_hash,
+                    'broken recovery evidence chain')
+            require(sha(approval._encode({'attempt_id': attempt_id,
+                'seq': seq, 'state': state, 'provider_deployment_id': provider_id,
+                'evidence_sha256': evidence_hash, 'prior_hash': prior})) == entry_hash,
+                'recovery evidence hash mismatch')
+            prior = entry_hash
+        require(entries and entries[0][0] == 1 and entries[-1][1] == row[4],
+                'inconsistent recovery evidence')
+        return {'classification': 'offline-durable-recovery-receipt/v1',
+            'attempt_id': attempt_id, 'request_id': row[0], 'approval_id': row[1],
+            'source_deployment_id': row[2], 'target_deployment_id': row[3],
+            'outcome': row[4], 'provider_deployment_id': row[5],
+            'summary_sha256': row[6], 'decision_sha256': row[7],
+            'event_count': len(entries), 'last_event_hash': prior,
+            'reconciliation_required': row[4] in UNRESOLVED,
+            'automatic_retry_allowed': False, 'rollback_authorised': False,
+            'rollback_performed': False, 'provider_outcome_authenticated': False,
+            'live_restoration_verified': False, 'human_authority_authenticated': False}
+
 
     def unresolved(self):
         db = self._db()
         try:
-            return [self.receipt(row[0]) for row in db.execute(
+            db.execute('BEGIN')
+            return [self._receipt(db, row[0]) for row in db.execute(
                 'SELECT attempt_id FROM attempts WHERE status IN (' +
                 ','.join('?' for _ in UNRESOLVED) + ') ORDER BY rowid', UNRESOLVED)]
         finally:

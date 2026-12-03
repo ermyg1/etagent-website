@@ -290,6 +290,38 @@ class RecoveryTests(unittest.TestCase):
             self.begin(attempt_id=str(uuid4()), request_id=newer_request,
                        summary=newer_summary, decision=self.decide(newer_summary))
 
+    def test_receipt_failure_leaves_attempt_and_ids_uncommitted(self):
+        with patch.object(self.store, '_receipt', side_effect=ValueError('fixture failure')):
+            with self.assertRaises(ValueError):
+                self.begin()
+        self.assertEqual(self.begin()['event_count'], 1)
+
+    def test_receipt_failure_preserves_previous_transition(self):
+        self.begin()
+        with patch.object(self.store, '_receipt', side_effect=ValueError('fixture failure')):
+            with self.assertRaises(ValueError):
+                self.transition('accepted', self.provider_id)
+        receipt = self.store.receipt(self.attempt)
+        self.assertEqual(receipt['outcome'], 'attempted')
+        self.assertEqual(receipt['event_count'], 1)
+        self.assertIsNone(receipt['provider_deployment_id'])
+
+    def test_receipt_failure_preserves_completed_recovery(self):
+        self.begin()
+        self.transition('accepted', self.provider_id)
+        self.transition('completed', self.provider_id)
+        observations = [dict(deployment_id=self.provider_id, url=pub.ORIGIN+p,
+                             status=200, body=b) for p,b in self.target_bodies.items()]
+        with patch.object(self.store, '_receipt', side_effect=ValueError('fixture failure')):
+            with self.assertRaises(ValueError):
+                self.store.verify_restoration(attempt_id=self.attempt,
+                    inventory=self.inventory, candidate=self.target_candidate,
+                    observations=observations)
+        receipt = self.store.receipt(self.attempt)
+        self.assertEqual(receipt['outcome'], 'completed')
+        self.assertEqual(receipt['event_count'], 3)
+        self.assertTrue(receipt['reconciliation_required'])
+
     def test_invalid_transition_preserves_unresolved_state(self):
         self.begin()
         with self.assertRaises(ValueError):
