@@ -20,3 +20,13 @@ References:
 ## Evidence and next gates
 
 Retained candidate validation does not grant publication authority. D04 must bind authenticated destination, exact candidate, approval and rollback evidence; D05 must test the controls and establish readiness. Verify actual provider schema, routing, public byte integrity and domain behaviour before declaring migration successful. Existing Hostinger deployment remains untouched. No live publication or rollback is implemented here.
+
+## Authenticated read-only destination verification
+
+D04-B adds the Python entry point `scripts.cloudflare_transport.verify_destination`. Its keyword arguments are `repository`, `ref` and `bearer_credential`. The caller supplies the credential in memory. The verifier issues one direct HTTPS GET to the D03 account URL and one to the D03 Pages project URL, in that order. TLS uses the runtime trust store with certificate and hostname verification. The opener has no proxy or redirect handler.
+
+Each request has a socket timeout of at most five seconds. Each body is limited to one MiB. A monotonic deadline covers both requests, D03 validation and receipt construction. An operation taking 15 seconds or longer fails the freshness check. The socket timeout limits blocking I/O and the freshness deadline limits acceptance. DNS resolution or a slow stream can delay return beyond the deadline.
+
+On success, `account_observation` and `project_observation` each contain the observed endpoint, HTTP status, UTC observation time and SHA-256 digest of the bytes supplied to D03. The receipt describes that invocation. A saved receipt can be copied or changed, and its timestamp and hashes do not authenticate a later invocation. Fresh verification requires both reads again. The observations are sequential and provider state can change between or after them. The credential stays in process memory during use, where Python provides no secure erasure guarantee.
+
+D03 continues to require an explicit null project source and its pre-migration domain configuration. The offline fixtures do not establish the live provider schema or the token's permission scope. Both publication flags remain false. D04-B implementation and validation use offline tests only.
