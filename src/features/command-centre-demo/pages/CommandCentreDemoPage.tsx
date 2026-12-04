@@ -14,6 +14,7 @@ import type {
   ApprovalEvidence, ApprovalInvalidationRecord, AuthoritativePlan, Decision, DecisionRecord,
   QueueFilter, ReplayComparisonField, ReplayEvaluationAttempt, ReplayVerificationRecord, WorkItem,
 } from '../types'
+import { followSectionLink } from '../../../utils/scroll'
 import '../styles/command-centre-demo.css'
 
 const sections = [
@@ -323,10 +324,14 @@ export function CommandCentreDemoPage() {
     <PageLayout><div className="command-centre-demo">
       <header className="cc-hero">
         <p className="cc-kicker">E.T Agent · Governed workspace</p><h1>Command Centre</h1>
-        <p className="cc-hero__intro">Review pre-authored assessments, make a human decision and inspect temporary decision records in a fictional workspace.</p>
-        <ul className="cc-statuses" aria-label="Demonstration status">{['Synthetic demo', 'PLAN_ONLY or SIMULATED', 'No live integrations', 'Human approval required'].map((status) => <li key={status}>{status}</li>)}</ul>
-        <div className="cc-disclosure" role="note"><ShieldCheck aria-hidden="true" /><p>This demonstration uses fictional records and temporary browser-local state. Outcomes are simulated. E.T Agent does not access external accounts, call live integrations or perform operational actions. No AI model or inference provider is invoked. The intelligence, policy and impact outputs shown here are represented fixtures for this synthetic workflow.</p></div>
-        <p className="cc-reset-note">Refreshing or resetting clears temporary demo state.</p>
+        <p className="cc-hero__intro">Try a human decision. Then change the plan and see why the old approval no longer applies.</p>
+        <section aria-labelledby="cc-start-title" className="cc-hero__start">
+          <p className="cc-kicker">Fictional case · SYN-CMD-001</p>
+          <h2 id="cc-start-title">A partnership brief needs your review</h2>
+          <p>Decide whether to prepare a draft brief for internal review. You’ll record a reason for your decision.</p>
+          <p className="cc-start-note" role="note">Simulation only. No live systems are connected and nothing is sent.</p>
+          <a className="ui-button ui-button--primary" href="#approvals" onClick={followSectionLink}>Start here: review the proposed plan</a>
+        </section>
       </header>
 
       <div className="cc-shell">
@@ -334,6 +339,8 @@ export function CommandCentreDemoPage() {
         <div className="cc-content">
           <section aria-labelledby="overview-title" id="overview">
             <div className="cc-section-heading"><p>Workspace state</p><h2 id="overview-title">Overview</h2></div>
+            <ul className="cc-statuses" aria-label="Demonstration status">{['Synthetic demo', 'PLAN_ONLY or SIMULATED', 'No live integrations', 'Human approval required'].map((status) => <li key={status}>{status}</li>)}</ul>
+            <div className="cc-disclosure cc-overview-disclosure" role="note"><ShieldCheck aria-hidden="true" /><div><p>This demonstration uses fictional records and temporary browser-local state. Outcomes are simulated. E.T Agent does not access external accounts, call live integrations or perform operational actions. No AI model or inference provider is invoked. The intelligence, policy and impact outputs shown here are represented fixtures for this synthetic workflow.</p><p className="cc-reset-note">Refreshing or resetting clears temporary demo state.</p></div></div>
             <dl className="cc-metrics">{[
               ['Open work items', metrics.open], ['Evidence gaps', metrics.gaps], ['Awaiting governance or decision', metrics.awaiting],
               ['Policy-blocked items', metrics.blocked], ['Temporary audit records', metrics.records],
@@ -370,7 +377,7 @@ export function CommandCentreDemoPage() {
             </div>
           </section>
 
-          <section aria-labelledby="approvals-title" id="approvals">
+          <section aria-labelledby="approvals-title" id="approvals" tabIndex={-1}>
             <div className="cc-section-heading"><p>Human authority</p><h2 id="approvals-title">Human Approvals</h2></div>
             <div className="cc-plan-list"><PlanSnapshot plan={currentPlan} current governance={planGovernance(currentPlanVersion)} headingRef={currentPlanHeadingRef} />{currentPlanVersion === 2 && <PlanSnapshot plan={planV1} current={false} governance={planGovernance(1)} />}</div>
 

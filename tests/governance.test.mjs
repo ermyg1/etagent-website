@@ -260,11 +260,12 @@ for (const width of [320, 375, 768, 1440]) {
       element.id === location.hash.slice(1) && element.scrollWidth <= element.clientWidth &&
       document.documentElement.scrollWidth <= document.documentElement.clientWidth))
     const links = hero.getByRole('link')
-    assert.deepEqual(await links.allTextContents(), ['Request Architecture Review', 'Explore the Command Centre'])
-    assert.equal(await links.first().getAttribute('href'), '#contact')
-    await links.first().focus()
-    await page.keyboard.press('Tab')
-    assert.ok(await links.last().evaluate(element =>
+    assert.deepEqual(await links.allTextContents(), ['Try the approval demo', 'Request Architecture Review'])
+    assert.equal(await links.first().getAttribute('href'), command)
+    assert.equal(await links.last().getAttribute('href'), '#contact')
+    await links.last().focus()
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await links.first().evaluate(element =>
       element === document.activeElement && getComputedStyle(element).outlineStyle !== 'none'))
     await page.keyboard.press('Enter')
     await visible(page.getByRole('heading', { level: 1, name: /Command Centre/i }))
@@ -274,6 +275,33 @@ for (const width of [320, 375, 768, 1440]) {
     assert.equal(await page.getByLabel('Written rationale').inputValue(), '')
   })
 }
+
+test('the Command Centre starts with a fictional case and keyboard navigation to an unmodified plan', async () => {
+  for (const viewport of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto(command)
+    const start = page.getByRole('region', { name: 'A partnership brief needs your review' })
+    const disclosure = start.getByText(/Simulation only.*nothing is sent/)
+    const link = start.getByRole('link', { name: 'Start here: review the proposed plan' })
+    await visible(disclosure)
+    await visible(link)
+    const placement = await link.evaluate(element => {
+      const rect = element.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, height: innerHeight, scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }
+    })
+    assert.ok(placement.top >= 0 && placement.bottom <= placement.height && placement.scroll <= placement.width,
+      JSON.stringify(placement) + 'Start link should be in the first view without horizontal overflow')
+    await link.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(new URL(page.url()).hash, '#approvals')
+    const approvals = page.getByRole('region', { name: 'Human Approvals' })
+    assert.ok(await approvals.evaluate(element => document.activeElement === element))
+    await visible(approvals.getByRole('heading', { name: 'Plan v1' }))
+    assert.equal(await approvals.locator('input[name="decision"]:checked').count(), 0)
+    assert.equal(await approvals.getByLabel('Written rationale').inputValue(), '')
+    await visible(page.getByText(/No AI model or inference provider is invoked/).first())
+  }
+})
 
 test('product and Trust pages disclose the prototype and assurance limits', async () => {
   await page.goto('/product')

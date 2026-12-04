@@ -4,7 +4,7 @@
 }
 
 .cc-hero {
-  padding: clamp(4.5rem, 10vw, 8rem) var(--container-padding) var(--space-3xl);
+  padding: clamp(1.75rem, 5vw, 4rem) var(--container-padding) var(--space-3xl);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -17,7 +17,13 @@
 .cc-disclosure { display: flex; align-items: flex-start; gap: var(--space-md); padding: var(--space-lg); border: 1px solid color-mix(in srgb, var(--color-secondary) 45%, var(--color-border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--color-secondary) 7%, var(--color-surface)); }
 .cc-disclosure svg { flex: 0 0 auto; color: var(--color-secondary); }
 .cc-disclosure p, .cc-reset-note { margin: 0; color: var(--color-text-muted); line-height: 1.6; }
-.cc-hero > .cc-reset-note { margin-top: var(--space-sm); font-size: var(--type-small); }
+.cc-hero__start { padding: var(--space-lg); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--cc-panel); }
+.cc-hero__start h2 { margin: 0 0 var(--space-sm); color: var(--color-text-strong); font-size: var(--type-heading-2); }
+.cc-hero__start p:not(.cc-kicker) { margin: 0 0 var(--space-sm); color: var(--color-text-muted); }
+.cc-hero__start .cc-start-note { font-size: var(--type-small); }
+.cc-hero__start a { min-width: 0; max-width: 100%; margin-top: var(--space-sm); text-align: center; white-space: normal; }
+.cc-overview-disclosure { margin-bottom: var(--space-xl); }
+.cc-overview-disclosure .cc-reset-note { margin-top: var(--space-sm); font-size: var(--type-small); }
 
 .cc-shell { display: grid; grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); gap: clamp(2rem, 5vw, 5rem); width: min(1500px, 100%); margin: auto; padding: var(--space-3xl) var(--container-padding); }
 .cc-local-nav { position: sticky; top: 90px; align-self: start; }
@@ -230,7 +236,10 @@
 }
 
 @media (max-width: 520px) {
-  .cc-hero { padding-top: 3.5rem; }
+  .cc-hero { padding-top: var(--space-md); }
+  .cc-hero h1 { font-size: var(--type-heading-1); }
+  .cc-hero__intro { margin-block: var(--space-sm) var(--space-md); font-size: var(--type-body); line-height: 1.5; }
+  .cc-hero__start { padding: var(--space-md); }
   .cc-statuses { display: grid; }
   .cc-disclosure { padding: var(--space-md); }
   .cc-pipeline, .cc-queue, .cc-two-column { grid-template-columns: 1fr; }
