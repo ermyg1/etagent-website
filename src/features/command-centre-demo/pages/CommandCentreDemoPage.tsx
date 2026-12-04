@@ -19,8 +19,46 @@ import '../styles/command-centre-demo.css'
 
 const sections = [
   ['overview', 'Overview'], ['intelligence', 'Intelligence'], ['work-queue', 'Work Queue'],
-  ['approvals', 'Human Approvals'], ['audit-record', 'Audit Record'],
+  ['approvals', 'Human Approvals'], ['audit-record', 'Decision Record'],
 ] as const
+
+type SectionId = typeof sections[number][0]
+
+function useCurrentSection() {
+  const [activeSection, setActiveSection] = useState<SectionId>('overview')
+  useEffect(() => {
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0
+      const readingLine = Math.max(100, headerBottom + 32)
+      let current: SectionId = 'overview'
+      for (const [id] of sections) {
+        const section = document.getElementById(id)
+        if (section && section.getBoundingClientRect().top <= readingLine) current = id
+      }
+      setActiveSection(current)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    const observer = new ResizeObserver(schedule)
+    const content = document.querySelector('.cc-content')
+    if (content) observer.observe(content)
+    schedule()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    window.addEventListener('hashchange', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('hashchange', schedule)
+    }
+  }, [])
+  return activeSection
+}
+
+const guideSteps = ['Review the plan', 'Record your decision', 'Read your Decision Record', 'Try a changed plan']
 
 const filters: QueueFilter[] = ['All', 'Intelligence', 'Operational Review', 'Awaiting Approval', 'Policy Blocked']
 
@@ -95,14 +133,19 @@ function PlanSnapshot({ plan, current, governance, headingRef }: {
   return (
     <article className={`cc-plan ${current ? 'cc-plan--current' : 'cc-plan--historical'}`}>
       <header><div><p className="cc-kicker">{current ? 'Current authoritative plan' : 'Previous demo plan'}</p><h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Plan v{plan.version}</h3></div><span className="cc-state">{current ? 'AUTHORITATIVE' : 'HISTORICAL'}</span></header>
-      <p className="cc-plan-reference-note">The plan reference is a deterministic demonstration identifier, not a cryptographic digest.</p>
-      <dl className="cc-detail-list">{details.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+      <dl className="cc-detail-list">{details.slice(5).map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+      <details className="cc-technical"><summary>Technical details: plan identifiers</summary>
+        <p className="cc-plan-reference-note">The plan reference is a deterministic demonstration identifier, not a cryptographic digest.</p>
+        <dl className="cc-detail-list">{details.slice(0, 5).map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+      </details>
       {!current && <p className="cc-history-note"><LockKeyhole aria-hidden="true" /> Plan v1 remains preserved as reviewed and was not edited.</p>}
     </article>
   )
 }
 
 export function CommandCentreDemoPage() {
+  const activeSection = useCurrentSection()
+  const [atDecision, setAtDecision] = useState(false)
   const [workItems, setWorkItems] = useState(initialWorkItems)
   const [filter, setFilter] = useState<QueueFilter>('All')
   const [selectedId, setSelectedId] = useState(initialWorkItems[0].id)
@@ -122,8 +165,8 @@ export function CommandCentreDemoPage() {
   const recordHeadingRef = useRef<HTMLHeadingElement>(null)
   const currentPlanHeadingRef = useRef<HTMLHeadingElement>(null)
   const impactRefreshButtonRef = useRef<HTMLButtonElement>(null)
-  const replayButtonRef = useRef<HTMLButtonElement>(null)
-  const pendingGovernanceFocusRef = useRef<'impact-refresh' | 'replay' | null>(null)
+  const decisionHeadingRef = useRef<HTMLHeadingElement>(null)
+  const pendingGovernanceFocusRef = useRef<'impact-refresh' | 'decision' | null>(null)
 
   const visibleItems = useMemo(() => workItems.filter((item) => matchesFilter(item, filter)), [filter, workItems])
   const selected = visibleItems.find((item) => item.id === selectedId) ?? visibleItems[0]
@@ -133,6 +176,8 @@ export function CommandCentreDemoPage() {
   const currentApproval = approvalEvidence.find((approval) => approval.boundPlanVersion === currentPlanVersion)
   const v1Approval = approvalEvidence.find((approval) => approval.boundPlanVersion === 1)
   const v2GovernanceReady = currentPlanVersion === 1 || v2GovernanceStage === 'impact-established'
+  const canTryChange = currentPlanVersion === 1 && v1Approval?.status === 'VALID — CURRENT PLAN'
+  const guideStep = currentDecisionRecord ? 3 : currentPlanVersion === 2 ? 4 : atDecision ? 2 : 1
   const replayCheckpointReady = currentPlanVersion === 2
     && v2GovernanceStage === 'impact-established'
     && !currentDecisionRecord
@@ -145,10 +190,10 @@ export function CommandCentreDemoPage() {
       impactRefreshButtonRef.current?.focus()
       setGovernanceAnnouncement('Plan v2 example policy result reviewed. The example impact assessment is available.')
     }
-    if (pendingTarget === 'replay' && v2GovernanceStage === 'impact-established') {
+    if (pendingTarget === 'decision' && v2GovernanceStage === 'impact-established') {
       pendingGovernanceFocusRef.current = null
-      replayButtonRef.current?.focus()
-      setGovernanceAnnouncement('Plan v2 example impact assessment reviewed. Synthetic checkpoint replay is now available.')
+      decisionHeadingRef.current?.focus()
+      setGovernanceAnnouncement('Plan v2 example impact assessment reviewed. You can now record a fresh decision.')
     }
   }, [v2GovernanceStage])
 
@@ -227,11 +272,15 @@ export function CommandCentreDemoPage() {
       status: 'VALID — CURRENT PLAN',
     }])
     setErrors([])
-    requestAnimationFrame(() => recordHeadingRef.current?.focus())
+    requestAnimationFrame(() => {
+      recordHeadingRef.current?.scrollIntoView({ block: 'start' })
+      recordHeadingRef.current?.focus({ preventScroll: true })
+    })
   }
 
   const proposeMaterialChange = () => {
     if (!v1Approval || v1Approval.status !== 'VALID — CURRENT PLAN' || currentPlanVersion !== 1) return
+    setAtDecision(false)
     setCurrentPlanVersion(2)
     setV2GovernanceStage('refresh-required')
     setDecision('')
@@ -267,7 +316,7 @@ export function CommandCentreDemoPage() {
   }
   const refreshImpactAssessment = () => {
     if (currentPlanVersion !== 2 || v2GovernanceStage !== 'policy-established') return
-    pendingGovernanceFocusRef.current = 'replay'
+    pendingGovernanceFocusRef.current = 'decision'
     setV2GovernanceStage('impact-established')
     setWorkItems((items) => items.map((item) => item.id === 'SYN-CMD-001' ? { ...item, status: 'Awaiting human decision' } : item))
   }
@@ -315,6 +364,7 @@ export function CommandCentreDemoPage() {
   }
   const resetDemo = () => {
     pendingGovernanceFocusRef.current = null
+    setAtDecision(false)
     setWorkItems(initialWorkItems); setFilter('All'); setSelectedId(initialWorkItems[0].id); setDecision(''); setRationale('')
     setErrors([]); setCurrentPlanVersion(1); setV2GovernanceStage('refresh-required'); setDecisionRecords([])
     setApprovalEvidence([]); setInvalidationRecord(null); setReplayAttempt(null); setReplayRecord(null); setReplayError(''); setGovernanceAnnouncement('')
@@ -335,9 +385,9 @@ export function CommandCentreDemoPage() {
       </header>
 
       <div className="cc-shell">
-        <nav aria-label="Command Centre sections" className="cc-local-nav"><p>Command Centre</p><ul>{sections.map(([id, label]) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}</ul></nav>
+        <nav aria-label="Command Centre sections" className="cc-local-nav"><p>Command Centre</p><ul>{sections.map(([id, label]) => <li key={id}><a aria-current={activeSection === id ? 'location' : undefined} href={`#${id}`} onClick={followSectionLink}>{label}</a></li>)}</ul></nav>
         <div className="cc-content">
-          <section aria-labelledby="overview-title" id="overview">
+          <section aria-labelledby="overview-title" id="overview" tabIndex={-1}>
             <div className="cc-section-heading"><p>Workspace state</p><h2 id="overview-title">Overview</h2></div>
             <ul className="cc-statuses" aria-label="Demonstration status">{['Synthetic demo', 'PLAN_ONLY or SIMULATED', 'No live integrations', 'Human approval required'].map((status) => <li key={status}>{status}</li>)}</ul>
             <div className="cc-disclosure cc-overview-disclosure" role="note"><ShieldCheck aria-hidden="true" /><div><p>This demonstration uses fictional records and temporary browser-local state. Outcomes are simulated. E.T Agent does not access external accounts, call live integrations or perform operational actions. No AI model or inference provider is invoked. The intelligence, policy and impact outputs shown here are represented fixtures for this synthetic workflow.</p><p className="cc-reset-note">Refreshing or resetting clears temporary demo state.</p></div></div>
@@ -348,7 +398,7 @@ export function CommandCentreDemoPage() {
             <h3>Governance pipeline</h3><ol className="cc-pipeline">{pipeline.map(([title, body], index) => <li key={title}><span>{String(index + 1).padStart(2, '0')}</span><strong>{title}</strong><small>{body}</small></li>)}</ol>
           </section>
 
-          <section aria-labelledby="intelligence-title" id="intelligence">
+          <section aria-labelledby="intelligence-title" id="intelligence" tabIndex={-1}>
             <div className="cc-section-heading"><p>Prepared assessment</p><h2 id="intelligence-title">Intelligence</h2></div>
             <article className="cc-panel">
               <div className="cc-panel__header"><div><p className="cc-kicker">SYN-CMD-001 · Synthetic</p><h3>Public-presence intelligence brief</h3></div><Globe2 aria-hidden="true" /></div>
@@ -365,7 +415,7 @@ export function CommandCentreDemoPage() {
             </article>
           </section>
 
-          <section aria-labelledby="queue-title" id="work-queue">
+          <section aria-labelledby="queue-title" id="work-queue" tabIndex={-1}>
             <div className="cc-section-heading"><p>Governed cases</p><h2 id="queue-title">Work Queue</h2></div>
             <div aria-label="Filter work queue" className="cc-filters" role="group">{filters.map((item) => <button aria-pressed={filter === item} key={item} onClick={() => applyFilter(item)} type="button">{item}</button>)}</div>
             <div className="cc-workspace"><div className="cc-queue" aria-live="polite">{visibleItems.length ? visibleItems.map((item) => <button aria-pressed={selected?.id === item.id} className="cc-queue-item" key={item.id} onClick={() => setSelectedId(item.id)} type="button"><span>{item.id}</span><strong>{item.title}</strong><small>{item.category} · {item.status}</small></button>) : <p className="cc-empty">No synthetic work items match this filter.</p>}</div>
@@ -379,13 +429,14 @@ export function CommandCentreDemoPage() {
 
           <section aria-labelledby="approvals-title" id="approvals" tabIndex={-1}>
             <div className="cc-section-heading"><p>Human authority</p><h2 id="approvals-title">Human Approvals</h2></div>
+            <ol aria-label="Guided decision steps" className="cc-guide-steps">{guideSteps.map((label, index) => <li aria-current={guideStep === index + 1 ? 'step' : undefined} key={label}><span>{index + 1}</span> {label}</li>)}</ol>
+            <div className="cc-guide-summary">
+              <h3>{currentPlanVersion === 1 ? '1. Review the plan' : '4. Try a changed plan'}</h3>
+              <p>{currentPlanVersion === 1 ? 'You’re reviewing whether to prepare a fictional draft brief for the internal partnership team only. Nothing will be sent.' : 'The revised plan adds a fictional external-agency reviewer. The earlier approval does not carry over. Review policy and impact, then make a fresh decision.'}</p>
+              {currentDecisionRecord ? <a className="ui-button ui-button--primary ui-button--md" href="#audit-record" onClick={followSectionLink}>View your Decision Record</a>
+                : v2GovernanceReady && creatorSelected && <a className="ui-button ui-button--primary ui-button--md" href="#decision-entry" onClick={followSectionLink}>Continue to your decision</a>}
+            </div>
             <div className="cc-plan-list"><PlanSnapshot plan={currentPlan} current governance={planGovernance(currentPlanVersion)} headingRef={currentPlanHeadingRef} />{currentPlanVersion === 2 && <PlanSnapshot plan={planV1} current={false} governance={planGovernance(1)} />}</div>
-
-            {currentPlanVersion === 1 && v1Approval?.status === 'VALID — CURRENT PLAN' && <article className="cc-change-control">
-              <div className="cc-panel__header"><div><p className="cc-kicker">Controlled plan revision</p><h3>Material communication-scope change</h3></div><FileWarning aria-hidden="true" /></div>
-              <p>Propose adding a fictional external-agency reviewer to the simulated brief’s communication scope.</p><dl className="cc-change-comparison"><div><dt>Approved Plan v1</dt><dd>{planV1.communicationScope}</dd></div><div><dt>Proposed Plan v2</dt><dd>{planV2.communicationScope}</dd></div></dl>
-              <p>Submitting this predefined change creates Plan v2. Plan v1 remains visible for this demo session. Its approval does not apply to Plan v2.</p><button onClick={proposeMaterialChange} type="button">Propose material plan change</button>
-            </article>}
 
             {currentPlanVersion === 2 && <article className="cc-governance-refresh">
               <div className="cc-invalidation-status" role="status"><FileWarning aria-hidden="true" /><div><strong>PAST APPROVAL IS NOT CURRENT AUTHORITY.</strong><span>Plan v1 approval remains historical evidence and is invalidated for Plan v2.</span></div></div>
@@ -402,7 +453,8 @@ export function CommandCentreDemoPage() {
               <p aria-atomic="true" role="status" style={visuallyHidden}>{governanceAnnouncement}</p>
             </article>}
 
-            {currentPlanVersion === 2 && <article className="cc-replay">
+            {currentPlanVersion === 2 && <details className="cc-replay cc-technical">
+              <summary>Technical details: optional governance replay</summary>
               <div className="cc-panel__header"><div><p className="cc-kicker">Deterministic governance replay · Synthetic</p><h3>Replay the Plan v2 governance checkpoint</h3></div><RotateCcw aria-hidden="true" /></div>
               <p>E.T Agent does not claim deterministic AI reasoning. This demonstration verifies that the same version-bound synthetic governance inputs reproduce the same authority-controlling governance result.</p>
               <p>Only the browser-local governance evaluation is replayed. AI reasoning, human judgement, human approval and external execution are outside the replay boundary.</p>
@@ -414,7 +466,7 @@ export function CommandCentreDemoPage() {
                     ? 'REPLAY UNAVAILABLE — the pre-approval Plan v2 checkpoint has passed. Reset the synthetic demo to replay that checkpoint again.'
                     : 'REPLAY UNAVAILABLE — establish both the Plan v2 policy evaluation and impact assessment first.'}
               </div>
-              <button disabled={!replayCheckpointReady} onClick={replayGovernanceEvaluation} ref={replayButtonRef} type="button">Replay Governance Evaluation</button>
+              <button disabled={!replayCheckpointReady} onClick={replayGovernanceEvaluation} type="button">Replay Governance Evaluation</button>
               {replayError && <div className="cc-replay-error" role="alert"><strong>REPLAY VERIFICATION ERROR</strong><p>{replayError}</p></div>}
               {replayAttempt?.materialResult === 'MISMATCH' && <div aria-live="polite" className="cc-replay-result cc-replay-result--mismatch" role="status">
                 <h4>MATERIAL GOVERNANCE RESULT: MISMATCH</h4>
@@ -428,17 +480,17 @@ export function CommandCentreDemoPage() {
                 <div className="cc-replay-comparisons">{replayRecord.comparisons.map((comparison) => <article key={comparison.field}><header><strong>{comparison.label}</strong><span className="cc-match">{comparison.status}</span></header><dl><div><dt>Original</dt><dd>{comparison.original}</dd></div><div><dt>Replay</dt><dd>{comparison.replay}</dd></div></dl></article>)}</div>
                 <p className="cc-replay-boundary"><LockKeyhole aria-hidden="true" /> Replay does not recreate or reactivate approval, create execution authority, or execute an external action. Fresh Plan v2 approval remains a separate human decision.</p>
               </div>}
-            </article>}
+            </details>}
 
-            <article className="cc-panel cc-approval-panel">
-              <div className="cc-panel__header"><div><p className="cc-kicker">SYN-CMD-001 · Plan v{currentPlanVersion}</p><h3>Decision: simulated brief preparation</h3></div><UserCheck aria-hidden="true" /></div>
+            <article className="cc-panel cc-approval-panel" onFocusCapture={() => setAtDecision(true)}>
+              <div className="cc-panel__header"><div><p className="cc-kicker">SYN-CMD-001 · Plan v{currentPlanVersion}</p><h3 id="decision-entry" ref={decisionHeadingRef} tabIndex={-1}>{currentPlanVersion === 1 ? '2. Record your decision' : 'Record a fresh decision for Plan v2'}</h3></div><UserCheck aria-hidden="true" /></div>
               <p>No external action will occur. An approval is bound only to the exact plan ID, version and deterministic reference shown above.</p>
               {!creatorSelected && !currentDecisionRecord && <p className="cc-lock"><LockKeyhole aria-hidden="true" /> Select SYN-CMD-001 in the Work Queue to unlock this decision.</p>}
               {currentPlanVersion === 2 && !v2GovernanceReady && <p className="cc-lock"><LockKeyhole aria-hidden="true" /> Fresh policy evaluation and impact assessment are required before a Plan v2 human decision.</p>}
               {currentDecisionRecord ? <p className="cc-complete"><CheckCircle2 aria-hidden="true" /> Decision completed for Plan v{currentPlanVersion}. Its temporary record cannot be edited unless the entire synthetic demo is reset.</p> : <form noValidate onSubmit={submitDecision}>
                 {errors.length > 0 && <div aria-labelledby="approval-errors-title" className="cc-error-summary" ref={errorRef} role="alert" tabIndex={-1}><h4 id="approval-errors-title">Correct the following</h4><ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul></div>}
                 <fieldset disabled={!creatorSelected || !v2GovernanceReady}><legend>Human decision for Plan v{currentPlanVersion}</legend>{Object.entries(decisionLabels).map(([value, label]) => <label key={value}><input checked={decision === value} name="decision" onChange={() => setDecision(value as Decision)} type="radio" value={value} /> <span>{label}</span></label>)}
-                  <label className="cc-rationale" htmlFor={`decision-rationale-v${currentPlanVersion}`}>Written rationale</label><textarea id={`decision-rationale-v${currentPlanVersion}`} onChange={(event) => setRationale(event.target.value)} rows={5} value={rationale} /><button type="submit">Submit human decision for Plan v{currentPlanVersion}</button>
+                  <label className="cc-rationale" htmlFor={`decision-rationale-v${currentPlanVersion}`}>Written rationale <span>(required)</span></label><p className="cc-reset-note" id="cc-rationale-help">In one sentence, say why you chose this decision. Do not enter real information.</p><textarea aria-describedby="cc-rationale-help" id={`decision-rationale-v${currentPlanVersion}`} onChange={(event) => setRationale(event.target.value)} rows={5} value={rationale} /><button type="submit">Submit human decision for Plan v{currentPlanVersion}</button>
                 </fieldset></form>}
             </article>
 
@@ -453,24 +505,35 @@ export function CommandCentreDemoPage() {
             </article>) : <p className="cc-empty">No human approval has been created. Approval cannot be supplied by AI or inherited from another plan.</p>}</div>
           </section>
 
-          <section aria-labelledby="audit-title" id="audit-record">
+          <section aria-labelledby="audit-title" id="audit-record" tabIndex={-1}>
             <div className="cc-section-heading"><p>Temporary demo records</p><h2 id="audit-title" ref={recordHeadingRef} tabIndex={-1}>Decision Record</h2></div>
-            {invalidationRecord && <article className="cc-record cc-invalidation-record"><div className="cc-panel__header"><div><p className="cc-kicker">Approval invalidation · Temporary</p><h3>{invalidationRecord.id}</h3></div><FileWarning aria-hidden="true" /></div><dl className="cc-detail-list">{[
+            {invalidationRecord && <article className="cc-record cc-invalidation-record"><h3>Plan v1 approval no longer applies</h3><p>Plan v2 changes who can review the brief. The original decision stays in the record but cannot authorise the changed plan.</p><details className="cc-technical"><summary>Technical details: approval invalidation</summary><div className="cc-panel__header"><div><p className="cc-kicker">Approval invalidation · Temporary</p><h3>{invalidationRecord.id}</h3></div><FileWarning aria-hidden="true" /></div><dl className="cc-detail-list">{[
               ['Event reference ID', invalidationRecord.id], ['Fictional timestamp', invalidationRecord.timestamp], ['Previous plan ID', invalidationRecord.previousPlanId],
               ['Previous plan version', `v${invalidationRecord.previousPlanVersion}`], ['Previous plan reference', invalidationRecord.previousPlanReference],
               ['New plan ID', invalidationRecord.newPlanId], ['New plan version', `v${invalidationRecord.newPlanVersion}`], ['New plan reference', invalidationRecord.newPlanReference],
               ['Previous approval reference', invalidationRecord.previousApprovalReference], ['Previous approval state', invalidationRecord.previousApprovalState],
               ['Resulting approval state', invalidationRecord.resultingApprovalState], ['Reason code', invalidationRecord.reasonCode],
               ['Resulting execution-authority state', invalidationRecord.resultingExecutionAuthority], ['External action', invalidationRecord.externalAction],
-            ].map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl></article>}
+            ].map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl></details></article>}
             {decisionRecords.length ? decisionRecords.map((record) => <article className="cc-record" key={record.id}>
-              <div className="cc-panel__header"><div><p className="cc-kicker">Human decision · Plan v{record.planVersion} · Temporary</p><h3>{record.id}</h3></div><ClipboardCheck aria-hidden="true" /></div><dl className="cc-detail-list">{[
+              <div className="cc-panel__header"><div><p className="cc-kicker">Human decision · Plan v{record.planVersion} · Temporary</p><h3>Plan v{record.planVersion}: {record.decision}</h3></div><ClipboardCheck aria-hidden="true" /></div>
+              <p><strong>Your reason:</strong> {record.rationale}</p>
+              <p><strong>What happened:</strong> {record.simulatedOutcome}</p>
+              <details className="cc-technical"><summary>Technical details: Plan v{record.planVersion} record</summary><dl className="cc-detail-list">{[
                 ['Record identifier', record.id], ['Work-item identifier', record.workItemId], ['Bound plan ID', record.planId], ['Bound plan version', `v${record.planVersion}`],
                 ['Bound plan reference', record.planReference], ['Approval reference', record.approvalReference], ['Fictional timestamp', record.timestamp], ['Decision', record.decision],
                 ['Rationale', record.rationale], ['Impact Summary reference', record.impactReference], ['Simulated outcome', record.simulatedOutcome], ['Execution status', record.executionStatus],
                 ['Data classification', record.dataClassification], ['External systems affected', record.externalSystemsAffected], ['Record limitation', record.limitation],
-              ].map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl><h3>Named policy results</h3><ul className="cc-record-policies">{record.policyResults.map((policy) => <li key={policy.code}><strong>{policy.code}</strong><span>{policy.result}</span></li>)}</ul>
+              ].map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl><h3>Named policy results</h3><ul className="cc-record-policies">{record.policyResults.map((policy) => <li key={policy.code}><strong>{policy.code}</strong><span>{policy.result}</span></li>)}</ul></details>
             </article>) : <div className="cc-empty cc-empty--record"><ClipboardCheck aria-hidden="true" /><h3>No temporary Decision Record</h3><p>A record appears after a valid human decision for SYN-CMD-001.</p></div>}
+            {currentPlanVersion === 1 && currentDecisionRecord && !canTryChange && <p>To try changing an approved plan, reset and approve the fictional internal brief first.</p>}
+            <p className="cc-record-note">These fictional records stay in this tab and disappear if you refresh or reset the demo.</p>
+            {canTryChange && <article className="cc-change-control">
+              <div className="cc-panel__header"><div><p className="cc-kicker">Step 4 · Try a changed plan</p><h3>What if the plan changes?</h3></div><FileWarning aria-hidden="true" /></div>
+              <p>Try adding a fictional external-agency reviewer and see what happens to your first approval.</p><dl className="cc-change-comparison"><div><dt>Approved Plan v1</dt><dd>{planV1.communicationScope}</dd></div><div><dt>Proposed Plan v2</dt><dd>{planV2.communicationScope}</dd></div></dl>
+              <p>Submitting this predefined change creates Plan v2. Plan v1 remains visible for this demo session. Its approval does not apply to Plan v2.</p><button onClick={proposeMaterialChange} type="button">Try the changed plan</button>
+            </article>}
+
             <button className="cc-reset" onClick={resetDemo} type="button"><RotateCcw aria-hidden="true" /> Reset synthetic demo</button><p className="cc-reset-note">This restarts the fictional browser-local demonstration. It does not edit or delete a record in a real system.</p>
           </section>
 

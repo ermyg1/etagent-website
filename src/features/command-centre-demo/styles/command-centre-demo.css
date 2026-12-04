@@ -31,6 +31,32 @@
 .cc-local-nav ul { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
 .cc-local-nav a { display: flex; align-items: center; min-height: 44px; padding: 0.65rem 0.8rem; border-left: 2px solid var(--color-border); color: var(--color-text-muted); }
 .cc-local-nav a:hover, .cc-local-nav a:focus-visible { border-color: var(--color-primary); color: var(--color-text-strong); background: rgb(255 255 255 / 0.025); }
+.cc-local-nav a[aria-current="location"] {
+  border-inline-start: 3px solid var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+.cc-guide-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--space-sm);
+  padding: 0;
+  margin: 0 0 var(--space-md);
+  list-style: none;
+}
+.cc-guide-steps li { padding: var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text-muted); }
+.cc-guide-steps span { display: inline-block; margin-inline-end: .25rem; font-weight: 700; }
+.cc-guide-steps li[aria-current="step"] { border-color: var(--color-primary); color: var(--color-text-strong); }
+.cc-guide-summary { padding: var(--space-lg); margin-bottom: var(--space-lg); background: var(--cc-panel); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.cc-guide-summary h3 { margin-top: 0; }
+.cc-guide-summary a { min-width: 0; max-width: 100%; text-align: center; white-space: normal; }
+.cc-technical { margin-block: var(--space-md); }
+.cc-technical > summary { cursor: pointer; color: var(--color-primary); font-weight: 600; }
+.cc-technical[open] > summary { margin-bottom: var(--space-md); }
+.cc-record-note { margin: var(--space-md) 0; color: var(--color-text-muted); }
+#decision-entry, #audit-title { scroll-margin-top: 100px; }
+
 .cc-content { min-width: 0; }
 .cc-content > section { scroll-margin-top: 90px; padding-bottom: clamp(4rem, 9vw, 8rem); }
 .cc-section-heading { margin-bottom: var(--space-xl); }
