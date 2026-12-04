@@ -1,7 +1,9 @@
 """D04-E durable offline rollback: no actual provider access or production authority."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -353,6 +355,38 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(receipt['rollback_performed'])
         self.assertFalse(receipt['reconciliation_required'])
         self.assertEqual(self.store.unresolved(), [])
+
+    def test_restoration_accepts_only_exact_index_redirect(self):
+        self.begin()
+        self.transition('accepted', self.provider_id)
+        self.transition('completed', self.provider_id)
+        observations = [dict(deployment_id=self.provider_id, url=pub.ORIGIN+p,
+                             status=200, body=b) for p,b in self.target_bodies.items()]
+        index = next(obs for obs in observations if obs['url'] == pub.ORIGIN+'/index.html')
+        index.update(status=308, location='/', body=b'')
+        receipt = self.store.verify_restoration(attempt_id=self.attempt,
+            inventory=self.inventory, candidate=self.target_candidate,
+            observations=observations)
+        self.assertEqual(receipt['outcome'], 'verified')
+        self.assertFalse(receipt['live_restoration_verified'])
+        with closing(sqlite3.connect(self.store_path)) as db:
+            evidence = db.execute("SELECT evidence_bytes FROM events ORDER BY seq DESC LIMIT 1").fetchone()[0]
+        self.assertTrue(any(row[0] == pub.ORIGIN+'/index.html' and row[-1] == '/'
+                            for row in json.loads(evidence)['observations']))
+
+    def test_restoration_rejects_wrong_index_redirect(self):
+        self.begin()
+        self.transition('accepted', self.provider_id)
+        self.transition('completed', self.provider_id)
+        observations = [dict(deployment_id=self.provider_id, url=pub.ORIGIN+p,
+                             status=200, body=b) for p,b in self.target_bodies.items()]
+        index = next(obs for obs in observations if obs['url'] == pub.ORIGIN+'/index.html')
+        index.update(status=308, location='/wrong', body=b'')
+        receipt = self.store.verify_restoration(attempt_id=self.attempt,
+            inventory=self.inventory, candidate=self.target_candidate,
+            observations=observations)
+        self.assertEqual(receipt['outcome'], 'verification-failed')
+        self.assertTrue(receipt['reconciliation_required'])
 
     def test_wrong_public_bytes_not_inferred_success(self):
         self.begin()

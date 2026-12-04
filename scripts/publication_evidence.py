@@ -88,6 +88,28 @@ def expected_public(inventory, candidate):
     return expected, manifest
 
 
+def observation_fields(observation):
+    """Only a redirect observation may include a reported Location value."""
+    required = ('deployment_id', 'url', 'status', 'body')
+    if type(observation) is dict and 'location' in observation:
+        fields(observation, (*required, 'location'))
+        require(type(observation['location']) is str and len(observation['location']) <= 2048,
+                'invalid observation location')
+    else:
+        fields(observation, required)
+
+
+def response_matches(observation, path, expected, manifest):
+    """Match one independently observed response, without following a redirect."""
+    status, body = observation['status'], observation['body']
+    if type(status) is not int:
+        return False
+    if 'location' in observation:
+        return path == '/index.html' and status == 308 and observation['location'] == '/'
+    return (status == 200 and digest(body) == expected[path]
+            and (path != '/release-manifest.json' or body == manifest))
+
+
 def evaluate(*, candidate, summary, decision, request_id, created_at, expires_at,
              now, replay_state, inventory, attempt_id, events, observations):
     """Evaluate one synthetic trace. Caller inputs are never authenticated.
@@ -133,7 +155,7 @@ def evaluate(*, candidate, summary, decision, request_id, created_at, expires_at
         total = 0
         matched = True
         for item in observations:
-            fields(item, ('deployment_id', 'url', 'status', 'body'))
+            observation_fields(item)
             url, body = item['url'], item['body']
             require(type(url) is str and url.startswith(ORIGIN+'/'), 'unexpected observation origin')
             path = url[len(ORIGIN):]
@@ -143,10 +165,7 @@ def evaluate(*, candidate, summary, decision, request_id, created_at, expires_at
             total += len(body)
             require(total <= MAX_TOTAL, 'observation budget exceeded')
             seen.add(path)
-            matched = matched and type(item['status']) is int and item['status'] == 200
-            matched = matched and digest(body) == expected[path]
-            if path == '/release-manifest.json':
-                matched = matched and body == manifest
+            matched = response_matches(item, path, expected, manifest) and matched
         matched = matched and seen == expected.keys()
     outcome = ('evidence-matched' if matched else 'verification-failed') if previous == 'completed' else previous
     return {'classification': 'offline-synthetic-publication-evidence/v1',

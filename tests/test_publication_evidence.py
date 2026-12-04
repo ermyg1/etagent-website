@@ -57,6 +57,27 @@ class PublicationTests(unittest.TestCase):
                     'publication_authorised','publication_performed','rollback_performed'):
             self.assertIs(result[key], False)
 
+    def test_exact_index_redirect_and_independent_homepage_required(self):
+        items = [dict(i, status=308, location='/', body=b'') if i['url'] == pub.ORIGIN+'/index.html'
+                 else i for i in self.obs]
+        self.assertEqual(self.evaluate(observations=items)['outcome'], 'evidence-matched')
+        for change in ({'location':'//other.invalid/'}, {'location':'/product'},
+                       {'location':'/?query=1'}, {'location':pub.ORIGIN+'/'},
+                       {'status':301}, {'status':307}, {'status':200}):
+            with self.subTest(change=change):
+                wrong = [dict(i, **change) if i['url'] == pub.ORIGIN+'/index.html' else i for i in items]
+                self.assertEqual(self.evaluate(observations=wrong,
+                    replay_state=approval.MemoryReplayState())['outcome'], 'verification-failed')
+        for wrong in (
+            [i for i in items if i['url'] != pub.ORIGIN+'/'],
+            [i for i in items if i['url'] != pub.ORIGIN+'/index.html'],
+            [dict(i, body=b'wrong') if i['url'] == pub.ORIGIN+'/' else i for i in items],
+            [dict(i, status=308, location='/') if i['url'] == pub.ORIGIN+'/product' else i for i in items],
+            [{k:v for k,v in i.items() if k != 'location'} for i in items],
+        ):
+            self.assertEqual(self.evaluate(observations=wrong,
+                replay_state=approval.MemoryReplayState())['outcome'], 'verification-failed')
+
     def test_incomplete_or_changed_bytes(self):
         for items in (self.obs[:-1], [dict(self.obs[0], body=b'wrong')]+self.obs[1:],
                       [dict(self.obs[0], status=302)]+self.obs[1:]):
