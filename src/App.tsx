@@ -1765,16 +1765,16 @@ function App() {
             <div className="homepage-hero__actions" aria-label="Hero calls to action">
               <a
                 className="ui-button ui-button--primary ui-button--lg"
+                href="/demo/command-centre"
+              >
+                Try the approval demo
+              </a>
+              <a
+                className="ui-button ui-button--outline ui-button--lg"
                 href="#contact"
                 onClick={followSectionLink}
               >
                 Request Architecture Review
-              </a>
-              <a
-                className="ui-button ui-button--outline ui-button--lg"
-                href="/demo/command-centre"
-              >
-                <span>Explore the Command Centre</span>
               </a>
             </div>
           </Stack>
