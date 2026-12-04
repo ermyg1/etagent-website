@@ -366,7 +366,7 @@ class RecoveryStore:
             seen, matched, total = set(), True, 0
             require(len(observations) <= len(expected), 'unexpected observations')
             for obs in observations:
-                publication.fields(obs, ('deployment_id','url','status','body'))
+                publication.observation_fields(obs)
                 url, body = obs['url'], obs['body']
                 require(type(url) is str and url.startswith(publication.ORIGIN+'/'),
                         'bad recovery observation origin')
@@ -378,10 +378,7 @@ class RecoveryStore:
                 total += len(body)
                 require(total <= publication.MAX_TOTAL, 'observation budget exceeded')
                 seen.add(route)
-                matched = matched and type(obs['status']) is int and obs['status'] == 200
-                matched = matched and sha(body) == expected[route]
-                if route == '/release-manifest.json':
-                    matched = matched and body == manifest
+                matched = publication.response_matches(obs, route, expected, manifest) and matched
             matched = matched and seen == expected.keys()
             new_state = 'verified' if matched else 'verification-failed'
             number, previous_hash = db.execute('SELECT seq, entry_hash FROM events '
@@ -389,7 +386,8 @@ class RecoveryStore:
             # Canonical evidence contains only digests, never full public response bodies.
             observation_evidence = approval._encode({'attempt_id': attempt_id,
                 'provider_deployment_id': row[1], 'observations': sorted(
-                (obs['url'], obs['deployment_id'], obs['status'], sha(obs['body']))
+                (obs['url'], obs['deployment_id'], obs['status'], sha(obs['body']),
+                 *([obs['location']] if 'location' in obs else []))
                 for obs in observations)})
             require(len(observation_evidence) <= publication.MAX_INVENTORY,
                     'recovery observation digest record exceeds limit')
