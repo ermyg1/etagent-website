@@ -98,8 +98,11 @@
 }
 
 .fraud-reimbursement-demo .bank-nav__button--locked {
-  opacity: 0.55;
   cursor: not-allowed;
+}
+
+.fraud-reimbursement-demo .bank-nav__button--locked span {
+  color: inherit;
 }
 
 .fraud-reimbursement-demo .bank-nav > p {
