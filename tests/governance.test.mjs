@@ -499,7 +499,14 @@ test('Command Centre approval is version-bound and checkpoint replay grants no a
 for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 }]) {
   test('homepage demo video stays idle until clicked and closes cleanly at ' + viewport.width + 'px', async () => {
     const mediaPath = '/media/et-agent-approval-demo-v1.mp4'
+    const captionsPath = '/media/et-agent-approval-demo-v1.en.vtt'
     let mediaRequests = 0
+    let captionRequests = 0
+    await page.route(origin + captionsPath, route => {
+      assert.equal(route.request().method(), 'GET')
+      captionRequests += 1
+      return route.continue()
+    })
     await page.route(origin + mediaPath, route => {
       assert.equal(route.request().method(), 'GET')
       mediaRequests += 1
@@ -512,6 +519,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 
     const video = page.locator('video')
     assert.equal(await video.getAttribute('src'), null)
     assert.equal(mediaRequests, 0)
+    assert.equal(captionRequests, 0)
     await trigger.press('Enter')
     await visible(dialog)
     await page.waitForFunction(() => document.querySelector('video').currentTime > 0.2)
@@ -524,6 +532,25 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 
       assert.ok(box && box.x >= 0 && box.y >= 0 &&
         box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1)
     }
+    const track = video.locator('track[kind="captions"][srclang="en"]')
+    assert.equal(await track.getAttribute('label'), 'English')
+    await video.evaluate(player => { player.textTracks[0].mode = 'showing' })
+    await page.waitForFunction(() => document.querySelector('video track').readyState === 2)
+    assert.ok(captionRequests > 0)
+    const cues = await video.evaluate(player => Array.from(player.textTracks[0].cues,
+      cue => ({ start: cue.startTime, end: cue.endTime, text: cue.text })))
+    assert.equal(cues.length, 8)
+    for (const [index, cue] of cues.entries()) {
+      assert.ok(cue.start >= (index ? cues[index - 1].end : 0))
+      assert.ok(cue.end > cue.start && cue.end <= 32)
+    }
+    const summary = dialog.locator('summary').filter({ hasText: 'Read the transcript' })
+    const transcript = dialog.locator('.approval-video__transcript-body')
+    assert.equal(await transcript.isVisible(), false)
+    await summary.press('Enter')
+    assert.equal(await transcript.isVisible(), true)
+    const clean = text => text.replace(/\s+/g, ' ').trim()
+    assert.equal(clean(await transcript.innerText()), clean(cues.map(cue => cue.text).join(' ')))
     if (viewport.width < 400) await close.click()
     else await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
