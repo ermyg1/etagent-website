@@ -91,6 +91,43 @@ test('public routes render their own page and internal navigation resolves to re
   await visible(page.getByRole('heading', { level: 1, name: 'Page Not Found' }))
 })
 
+test('shared links with a trailing slash keep route metadata and navigation state', async () => {
+  const routes = ['/product', '/trust', '/use-cases', '/governance-demo', courier,
+    banking, command, '/privacy-policy', '/terms-of-use']
+  for (const path of routes) {
+    await page.goto(path)
+    const heading = await page.getByRole('heading', { level: 1 }).innerText()
+    const title = await page.title()
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' })
+    const active = await nav.locator('[aria-current="page"]').allTextContents()
+    await page.goto(path + '/?shared=1')
+    await visible(page.getByRole('heading', { level: 1, name: heading, exact: true }))
+    await page.waitForFunction(expected => document.title === expected, title)
+    assert.deepEqual(await nav.locator('[aria-current="page"]').allTextContents(), active, path)
+  }
+  await page.goto('/missing-regression-route/')
+  await visible(page.getByRole('heading', { level: 1, name: 'Page Not Found' }))
+})
+
+test('desktop navigation highlights the current homepage section after clicks and history changes', async () => {
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' })
+  const current = nav.locator('[aria-current="page"]')
+  await visible(current.filter({ hasText: 'Home' }))
+  await nav.getByRole('link', { name: 'Governance model', exact: true }).press('Enter')
+  await visible(current.filter({ hasText: 'Governance model' }))
+  assert.equal(new URL(page.url()).hash, '#governance-model')
+  await page.goBack()
+  await visible(current.filter({ hasText: 'Home' }))
+  await page.goForward()
+  await visible(current.filter({ hasText: 'Governance model' }))
+  await page.goto('/')
+  await page.getByText('On this page', { exact: true }).click()
+  await page.getByRole('navigation', { name: 'Homepage sections' })
+    .getByRole('link', { name: 'How approvals work' }).click()
+  await visible(current.filter({ hasText: 'Governance model' }))
+})
+
 async function assertPreviewTargetVisible(target) {
   const result = await target.evaluate(el => {
     const rect = el.getBoundingClientRect()
