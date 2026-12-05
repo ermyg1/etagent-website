@@ -672,16 +672,11 @@ const trustLocalNavigation = [
 ]
 
 const homepageSectionNavigation = [
-  { id: 'home', title: 'Overview' },
-  { id: 'problem', title: 'Problem' },
-  { id: 'why-governance-matters', title: 'Governance' },
-  { id: 'governance-model', title: 'Governance Model' },
-  { id: 'how-et-agent-works', title: 'Architecture' },
-  { id: 'enterprise-trust', title: 'Trust' },
-  { id: 'interactive-governance', title: 'Interactive Governance' },
-  { id: 'enterprise-use-cases', title: 'Use Cases' },
-  { id: 'homepage-documentation', title: 'Document availability' },
-  { id: 'contact', title: 'Contact' },
+  { id: 'problem', title: 'The challenge' },
+  { id: 'why-governance-matters', title: 'Why governance matters' },
+  { id: 'governance-model', title: 'How approvals work' },
+  { id: 'how-et-agent-works', title: 'From request to review' },
+  { id: 'homepage-documentation', title: 'Evaluation documents' },
 ]
 
 const privacyPolicySections = [
@@ -1783,16 +1778,25 @@ function App() {
         </div>
       </Section>
 
-      <SectionNavigation
-        ariaLabel="Homepage sections"
-        sections={homepageSectionNavigation}
-      />
+      <details className="homepage-contents">
+        <summary>On this page</summary>
+        <nav aria-label="Homepage sections">
+          <ul>
+            {homepageSectionNavigation.map(({ id, title }) => (
+              <li key={id}>
+                <a href={`#${id}`} onClick={followSectionLink}>{title}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </details>
 
       <Section
         aria-labelledby="problem-title"
         className="homepage-problem"
         id="problem"
         spacing="default"
+        tabIndex={-1}
         width="wide"
       >
         <Stack className="homepage-problem__header" space="md">

@@ -116,6 +116,27 @@ async function assertPreviewTargetVisible(target) {
   }
 }
 
+for (const width of [320, 1440]) {
+  test(`homepage contents is a compact, keyboard-operable section list at ${width}px`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    const toggle = page.getByText('On this page', { exact: true })
+    const contents = page.getByRole('navigation', { name: 'Homepage sections' })
+    assert.equal(await contents.isVisible(), false)
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    assert.deepEqual(await contents.getByRole('link').evaluateAll(links => links.map(link => link.hash)),
+      ['#problem', '#why-governance-matters', '#governance-model', '#how-et-agent-works', '#homepage-documentation'])
+    assert.ok(await contents.evaluate(el => getComputedStyle(el.parentElement).position === 'static' &&
+      document.documentElement.scrollWidth === document.documentElement.clientWidth))
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    assert.equal(new URL(page.url()).hash, '#problem')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'problem')
+    await assertPreviewTargetVisible(page.locator('#problem-title'))
+  })
+}
+
 for (const width of [320, 375]) {
   test(`preview anchor and keyboard focus clear the sticky header at ${width}px`, async () => {
     await page.setViewportSize({ width, height: 900 })
@@ -124,7 +145,9 @@ for (const width of [320, 375]) {
     await assertPreviewTargetVisible(heading)
 
     await page.goto('/')
-    await page.locator('a[href="#governance-model"]').click()
+    await page.getByText('On this page', { exact: true }).click()
+    await page.getByRole('navigation', { name: 'Homepage sections' })
+      .getByRole('link', { name: 'How approvals work' }).click()
     assert.equal(new URL(page.url()).hash, '#governance-model')
     await assertPreviewTargetVisible(heading)
 
