@@ -3642,3 +3642,38 @@ body:has(.approval-video[open]) {
   border-radius: 0.6rem;
   background: #000;
 }
+
+.approval-video video::cue {
+  color: #fff;
+  background-color: #151922;
+  font-size: 16px;
+}
+
+.approval-video__transcript {
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+}
+
+.approval-video__transcript summary {
+  padding: 0.65rem 0.75rem;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.approval-video__transcript summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  border-radius: inherit;
+}
+
+.approval-video__transcript-body {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.75rem;
+  line-height: 1.5;
+}
+
+.approval-video__transcript-body p {
+  margin: 0;
+}

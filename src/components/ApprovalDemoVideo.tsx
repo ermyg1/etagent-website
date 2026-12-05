@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { PlayCircle, X } from 'lucide-react'
 
 const videoPath = '/media/et-agent-approval-demo-v1.mp4'
+const captionsPath = '/media/et-agent-approval-demo-v1.en.vtt'
 
 export function ApprovalDemoVideo() {
   const trigger = useRef<HTMLButtonElement>(null)
@@ -76,7 +77,17 @@ export function ApprovalDemoVideo() {
             playsInline
             preload="none"
             ref={video}
-          />
+          >
+            <track kind="captions" label="English" src={captionsPath} srcLang="en" />
+          </video>
+          <details className="approval-video__transcript">
+            <summary>Read the transcript</summary>
+            <div className="approval-video__transcript-body">
+              <p>What happens when an approved AI plan changes? In E.T. Agent, approval applies only to the plan a person reviewed.</p>
+              <p>Here, Plan One is approved for internal review. Then the scope changes, and Plan Two is blocked. The original decision stays in the record, but it doesn’t carry over.</p>
+              <p>Try the interactive prototype. It uses fictional data and takes no real-world actions.</p>
+            </div>
+          </details>
           {mediaError && (
             <p role="status">The video could not load here. <a href={videoPath}>Open the MP4 directly</a>.</p>
           )}

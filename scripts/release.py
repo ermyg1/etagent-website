@@ -19,7 +19,7 @@ MANIFEST = "/release-manifest.json"
 PUBLIC_SUFFIXES = frozenset("""
     .html .css .js .mjs .json .webmanifest .txt .xml .wasm
     .avif .bmp .gif .ico .jpeg .jpg .png .svg .webp
-    .eot .otf .ttf .woff .woff2 .mp3 .mp4 .ogg .webm .pdf
+    .eot .otf .ttf .woff .woff2 .mp3 .mp4 .ogg .webm .vtt .pdf
 """.split())
 HOSTING_CONTROLS = frozenset({".htaccess", "_redirects"})
 PAGES_CONTROL = b"# E.T Agent Pages v1: native SPA fallback; no path redirects.\n"
