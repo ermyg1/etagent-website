@@ -288,6 +288,9 @@ for (const width of [320, 375, 768, 1440]) {
     assert.equal(await links.last().getAttribute('href'), '#contact')
     await links.last().focus()
     await page.keyboard.press('Shift+Tab')
+    assert.ok(await button('See it in action', hero).evaluate(element =>
+      element === document.activeElement && getComputedStyle(element).outlineStyle !== 'none'))
+    await page.keyboard.press('Shift+Tab')
     assert.ok(await links.first().evaluate(element =>
       element === document.activeElement && getComputedStyle(element).outlineStyle !== 'none'))
     await page.keyboard.press('Enter')
@@ -492,3 +495,42 @@ test('Command Centre approval is version-bound and checkpoint replay grants no a
   await visible(audit.getByText('No temporary Decision Record'))
   assert.equal(await replay.count(), 0)
 })
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 }]) {
+  test('homepage demo video stays idle until clicked and closes cleanly at ' + viewport.width + 'px', async () => {
+    const mediaPath = '/media/et-agent-approval-demo-v1.mp4'
+    let mediaRequests = 0
+    await page.route(origin + mediaPath, route => {
+      assert.equal(route.request().method(), 'GET')
+      mediaRequests += 1
+      return route.continue()
+    })
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    const trigger = button('See it in action')
+    const dialog = page.getByRole('dialog', { name: 'E.T. Agent in action' })
+    const video = page.locator('video')
+    assert.equal(await video.getAttribute('src'), null)
+    assert.equal(mediaRequests, 0)
+    await trigger.press('Enter')
+    await visible(dialog)
+    await page.waitForFunction(() => document.querySelector('video').currentTime > 0.2)
+    assert.equal(await video.evaluate(player => player.duration), 32)
+    assert.ok(mediaRequests > 0)
+    const close = button('Close video', dialog)
+    assert.equal(await close.evaluate(element => element === document.activeElement), true)
+    for (const element of [dialog, video, close]) {
+      const box = await element.boundingBox()
+      assert.ok(box && box.x >= 0 && box.y >= 0 &&
+        box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1)
+    }
+    if (viewport.width < 400) await close.click()
+    else await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => {
+      const player = document.querySelector('video')
+      return player.paused && !player.hasAttribute('src') &&
+        document.activeElement?.textContent?.trim() === 'See it in action'
+    })
+  })
+}
