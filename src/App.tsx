@@ -37,6 +37,7 @@ import { FraudReimbursementDemoPage } from './features/fraud-reimbursement-demo'
 import { CommandCentreDemoPage } from './features/command-centre-demo'
 import { GovernanceCasePreview } from './features/command-centre-demo/components/GovernanceCasePreview'
 import { UseCasesPage } from './features/use-cases'
+import { normalisePathname } from './utils/pathname'
 import { followSectionLink } from './utils/scroll'
 
 type PageMetadata = {
@@ -1670,7 +1671,7 @@ function ProductPage() {
 }
 
 function App() {
-  const pathname = window.location.pathname
+  const pathname = normalisePathname(window.location.pathname)
 
   useEffect(() => {
     const metadata = pageMetadata[pathname] ?? notFoundMetadata
@@ -1687,43 +1688,43 @@ function App() {
     }
   }, [pathname])
 
-  if (window.location.pathname === '/trust') {
+  if (pathname === '/trust') {
     return <TrustCentrePage />
   }
 
-  if (window.location.pathname === '/product') {
+  if (pathname === '/product') {
     return <ProductPage />
   }
 
-  if (window.location.pathname === '/governance-demo') {
+  if (pathname === '/governance-demo') {
     return <InteractiveGovernanceDemoPage />
   }
 
-  if (window.location.pathname === '/demo/delivery-exception-review') {
+  if (pathname === '/demo/delivery-exception-review') {
     return <DeliveryExceptionDemoPage />
   }
 
-  if (window.location.pathname === '/use-cases') {
+  if (pathname === '/use-cases') {
     return <UseCasesPage />
   }
 
-  if (window.location.pathname === '/demo/fraud-reimbursement-review') {
+  if (pathname === '/demo/fraud-reimbursement-review') {
     return <FraudReimbursementDemoPage />
   }
 
-  if (window.location.pathname === '/demo/command-centre') {
+  if (pathname === '/demo/command-centre') {
     return <CommandCentreDemoPage />
   }
 
-  if (window.location.pathname === '/privacy-policy') {
+  if (pathname === '/privacy-policy') {
     return <PrivacyPolicyPage />
   }
 
-  if (window.location.pathname === '/terms-of-use') {
+  if (pathname === '/terms-of-use') {
     return <TermsOfUsePage />
   }
 
-  if (window.location.pathname !== '/') {
+  if (pathname !== '/') {
     return <NotFoundPage />
   }
 

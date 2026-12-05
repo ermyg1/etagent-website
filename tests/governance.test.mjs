@@ -91,6 +91,43 @@ test('public routes render their own page and internal navigation resolves to re
   await visible(page.getByRole('heading', { level: 1, name: 'Page Not Found' }))
 })
 
+test('shared links with a trailing slash keep route metadata and navigation state', async () => {
+  const routes = ['/product', '/trust', '/use-cases', '/governance-demo', courier,
+    banking, command, '/privacy-policy', '/terms-of-use']
+  for (const path of routes) {
+    await page.goto(path)
+    const heading = await page.getByRole('heading', { level: 1 }).innerText()
+    const title = await page.title()
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' })
+    const active = await nav.locator('[aria-current="page"]').allTextContents()
+    await page.goto(path + '/?shared=1')
+    await visible(page.getByRole('heading', { level: 1, name: heading, exact: true }))
+    await page.waitForFunction(expected => document.title === expected, title)
+    assert.deepEqual(await nav.locator('[aria-current="page"]').allTextContents(), active, path)
+  }
+  await page.goto('/missing-regression-route/')
+  await visible(page.getByRole('heading', { level: 1, name: 'Page Not Found' }))
+})
+
+test('desktop navigation highlights the current homepage section after clicks and history changes', async () => {
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' })
+  const current = nav.locator('[aria-current="page"]')
+  await visible(current.filter({ hasText: 'Home' }))
+  await nav.getByRole('link', { name: 'Governance model', exact: true }).press('Enter')
+  await visible(current.filter({ hasText: 'Governance model' }))
+  assert.equal(new URL(page.url()).hash, '#governance-model')
+  await page.goBack()
+  await visible(current.filter({ hasText: 'Home' }))
+  await page.goForward()
+  await visible(current.filter({ hasText: 'Governance model' }))
+  await page.goto('/')
+  await page.getByText('On this page', { exact: true }).click()
+  await page.getByRole('navigation', { name: 'Homepage sections' })
+    .getByRole('link', { name: 'How approvals work' }).click()
+  await visible(current.filter({ hasText: 'Governance model' }))
+})
+
 async function assertPreviewTargetVisible(target) {
   const result = await target.evaluate(el => {
     const rect = el.getBoundingClientRect()
@@ -376,6 +413,70 @@ test('walkthrough distinguishes illustrative human approval, simulated execution
   await shown('Sample evidence fields')
 })
 
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+]) {
+  test('walkthrough opens each selected stage in view at ' + viewport.width + 'px', async () => {
+    await page.setViewportSize(viewport)
+    await page.goto('/governance-demo')
+    const timeline = page.getByRole('list', { name: 'Governance walkthrough stages' })
+    const request = button(/request$/i, timeline)
+    const analysis = button(/example AI analysis/i, timeline)
+    const assertInView = async name => {
+      const heading = page.getByRole('heading', { name, exact: true })
+      const header = await page.locator('.site-header').boundingBox()
+      const box = await heading.boundingBox()
+      assert.ok(box && box.y >= header.y + header.height - 1, 'Heading must clear the sticky header')
+      assert.ok(box.y + box.height <= viewport.height, 'Heading must be visible without manual scrolling')
+      return heading
+    }
+    assert.equal(await request.getAttribute('aria-expanded'), 'false')
+    await request.click()
+    assert.equal(await request.getAttribute('aria-expanded'), 'true')
+    const panel = page.locator('#' + await request.getAttribute('aria-controls'))
+    assert.ok(await panel.evaluate(element => element.previousElementSibling?.localName === 'button'))
+    await assertInView('Request')
+    assert.ok(await button('Previous', panel).isDisabled())
+    await analysis.press('Enter')
+    assert.equal(await analysis.getAttribute('aria-expanded'), 'true')
+    assert.equal(await request.getAttribute('aria-expanded'), 'false')
+    assert.equal(await analysis.evaluate(element => document.activeElement === element), true)
+    await assertInView('Example AI analysis')
+    await button('Next').press('Enter')
+    const policyHeading = await assertInView('Policy Review')
+    assert.equal(await policyHeading.evaluate(element => document.activeElement === element), true)
+    await button('Previous').click()
+    await assertInView('Example AI analysis')
+    await analysis.click()
+    assert.equal(await analysis.getAttribute('aria-expanded'), 'false')
+    assert.equal(await page.getByRole('heading', { name: 'Example AI analysis', exact: true }).count(), 0)
+    const stages = await timeline.locator('.governance-timeline__button').all()
+    assert.equal(stages.length, 8)
+    for (const stage of stages) {
+      const title = await stage.locator('.governance-timeline__label').innerText()
+      await stage.click()
+      await assertInView(title)
+      assert.equal(await timeline.locator('button[aria-expanded="true"]').count(), 1)
+    }
+    assert.ok(await button('Next').isDisabled())
+  })
+}
+
+test('desktop walkthrough keeps its side-by-side stage list and detail pane', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/governance-demo')
+  const timeline = page.getByRole('list', { name: 'Governance walkthrough stages' })
+  const analysis = button(/example AI analysis/i, timeline)
+  assert.equal(await analysis.getAttribute('aria-expanded'), null)
+  await analysis.click()
+  assert.equal(await analysis.getAttribute('aria-current'), 'step')
+  const detail = page.getByRole('heading', { name: 'Example AI analysis', exact: true })
+  const [listBox, detailBox] = await Promise.all([timeline.boundingBox(), detail.boundingBox()])
+  assert.ok(detailBox.x > listBox.x + listBox.width, 'Desktop details must remain beside the list')
+})
+
 test('courier review requires a human decision, rationale and confirmations, then clears on refresh', async () => {
   await page.goto(courier)
   await shown(/no connection to a live delivery system/i)
@@ -442,6 +543,30 @@ test('bank review gates case access, amendment, and risk acknowledgement before 
   await page.reload()
   await button('Open review').click()
   assert.equal(await record.count(), 0)
+})
+
+test('banking inbox and Human Review stay reachable on short landscape phones', async () => {
+  for (const viewport of [{ width: 780, height: 360 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto(banking)
+    await visible(page.getByText(/no bank account or banking system is connected/i))
+    await button('Open review').click()
+    const nav = page.getByRole('navigation', { name: 'Fraud reimbursement review workflow' })
+    await button(/human review/i, nav).click()
+    const heading = page.getByRole('heading', { name: 'Human Review', exact: true })
+    await page.waitForFunction(() => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLElement) || el.id !== 'bank-view-review') return false
+      const rect = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      return rect.bottom <= innerHeight && el.contains(hit)
+    })
+    assert.ok(await heading.evaluate(el => document.activeElement === el))
+    const rationale = page.getByRole('textbox', { name: 'Human rationale' })
+    await rationale.click()
+    await rationale.fill('Fictional case requires more evidence.')
+    assert.equal(await rationale.inputValue(), 'Fictional case requires more evidence.')
+  }
 })
 
 test('Command Centre approval is version-bound and checkpoint replay grants no authority', async () => {

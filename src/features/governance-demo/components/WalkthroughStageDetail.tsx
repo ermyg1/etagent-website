@@ -34,6 +34,7 @@ export function WalkthroughStageDetail({
         <h3
           className="walkthrough-stage-detail__title type-heading-3"
           id={`walkthrough-stage-${stage.id}`}
+          tabIndex={-1}
         >
           {stage.title}
         </h3>

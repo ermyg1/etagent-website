@@ -1,7 +1,8 @@
 import { Menu, X } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from 'react'
 import { Logo } from './Logo'
-import { followSectionLink } from '../utils/scroll'
+import { normalisePathname } from '../utils/pathname'
+import { followSectionLink, readSectionHash, subscribeToSectionHash } from '../utils/scroll'
 
 const navItems = [
   { href: '/#home', label: 'Home' },
@@ -16,8 +17,8 @@ export function Navigation() {
   const [isOpen, setIsOpen] = useState(false)
   const navigationRef = useRef<HTMLElement>(null)
   const releaseScrollRef = useRef<(() => void) | null>(null)
-  const currentPath = window.location.pathname
-  const currentHash = window.location.hash
+  const currentPath = normalisePathname(window.location.pathname)
+  const currentHash = useSyncExternalStore(subscribeToSectionHash, readSectionHash)
   const contactTarget = '/#contact'
 
   useEffect(() => {

@@ -209,15 +209,19 @@
     transform var(--motion-fast) var(--motion-ease);
 }
 
-.governance-timeline__button:hover,
-.governance-timeline__button[aria-current='step'] {
-  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
-  color: var(--color-text-strong);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .governance-timeline__button:hover {
+    border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
+    color: var(--color-text-strong);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
 }
 
 .governance-timeline__button[aria-current='step'] {
+  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
+  color: var(--color-text-strong);
+  transform: translateY(-1px);
   background:
     radial-gradient(circle at 0% 0%, rgb(127 168 201 / 0.1), transparent 11rem),
     color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
@@ -449,8 +453,12 @@
     grid-template-columns: 1fr;
   }
 
-  .governance-timeline {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .governance-timeline__button {
+    scroll-margin-top: calc(72px + var(--space-lg));
+  }
+
+  .governance-timeline__panel {
+    margin-top: var(--space-sm);
   }
 
   .governance-demo-footer-cta__card {
@@ -475,10 +483,6 @@
 
   .governance-demo-docs__grid,
   .governance-workspace__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .governance-timeline {
     grid-template-columns: 1fr;
   }
 

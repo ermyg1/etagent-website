@@ -486,6 +486,15 @@
   }
 }
 
+/* On a short screen the disclosure and workflow navigation can fill the
+   viewport beneath the site header. Keep both readable and scrollable inline. */
+@media (max-width: 1000px) and (max-height: 500px) {
+  .fraud-reimbursement-demo .bank-disclosure,
+  .fraud-reimbursement-demo .bank-nav {
+    position: static;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fraud-reimbursement-demo .bank-nav,
   .fraud-reimbursement-demo .bank-nav * {
