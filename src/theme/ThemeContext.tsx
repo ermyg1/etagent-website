@@ -43,9 +43,9 @@ export const darkTheme: ThemeTokens = {
     '--color-surface-elevated': '#20242A',
     '--color-border': 'rgb(255 255 255 / 0.075)',
     '--color-border-strong': 'rgb(255 255 255 / 0.145)',
-    '--color-text': '#B9C0C8',
+    '--color-text': '#BFC6CE',
     '--color-text-strong': '#F5F7FA',
-    '--color-text-muted': '#8A97A6',
+    '--color-text-muted': '#97A3B1',
     '--color-focus': '#A7C6DD',
     '--color-focus-ring': 'rgb(127 168 201 / 0.2)',
     '--color-header-background':

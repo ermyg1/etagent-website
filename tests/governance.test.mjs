@@ -116,6 +116,27 @@ async function assertPreviewTargetVisible(target) {
   }
 }
 
+for (const width of [320, 1440]) {
+  test(`homepage contents is a compact, keyboard-operable section list at ${width}px`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    const toggle = page.getByText('On this page', { exact: true })
+    const contents = page.getByRole('navigation', { name: 'Homepage sections' })
+    assert.equal(await contents.isVisible(), false)
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    assert.deepEqual(await contents.getByRole('link').evaluateAll(links => links.map(link => link.hash)),
+      ['#problem', '#why-governance-matters', '#governance-model', '#how-et-agent-works', '#homepage-documentation'])
+    assert.ok(await contents.evaluate(el => getComputedStyle(el.parentElement).position === 'static' &&
+      document.documentElement.scrollWidth === document.documentElement.clientWidth))
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    assert.equal(new URL(page.url()).hash, '#problem')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'problem')
+    await assertPreviewTargetVisible(page.locator('#problem-title'))
+  })
+}
+
 for (const width of [320, 375]) {
   test(`preview anchor and keyboard focus clear the sticky header at ${width}px`, async () => {
     await page.setViewportSize({ width, height: 900 })
@@ -124,7 +145,9 @@ for (const width of [320, 375]) {
     await assertPreviewTargetVisible(heading)
 
     await page.goto('/')
-    await page.locator('a[href="#governance-model"]').click()
+    await page.getByText('On this page', { exact: true }).click()
+    await page.getByRole('navigation', { name: 'Homepage sections' })
+      .getByRole('link', { name: 'How approvals work' }).click()
     assert.equal(new URL(page.url()).hash, '#governance-model')
     await assertPreviewTargetVisible(heading)
 
@@ -260,14 +283,21 @@ for (const width of [320, 375, 768, 1440]) {
       element.id === location.hash.slice(1) && element.scrollWidth <= element.clientWidth &&
       document.documentElement.scrollWidth <= document.documentElement.clientWidth))
     const links = hero.getByRole('link')
-    assert.deepEqual(await links.allTextContents(), ['Try the approval demo', 'Request Architecture Review'])
-    assert.equal(await links.first().getAttribute('href'), command)
+    assert.deepEqual(await links.allTextContents(), ['Choose a use case', 'Request Architecture Review'])
+    assert.equal(await links.first().getAttribute('href'), '/use-cases')
     assert.equal(await links.last().getAttribute('href'), '#contact')
     await links.last().focus()
     await page.keyboard.press('Shift+Tab')
     assert.ok(await links.first().evaluate(element =>
       element === document.activeElement && getComputedStyle(element).outlineStyle !== 'none'))
     await page.keyboard.press('Enter')
+    await visible(page.getByRole('heading', { level: 1, name: /Governed workflows/i }))
+    assert.equal(page.url(), origin + '/use-cases')
+    const scenarios = page.locator('.use-case-card')
+    assert.equal(await scenarios.count(), 3)
+    assert.deepEqual(await scenarios.evaluateAll(cards => cards.map(card => card.getAttribute('href'))),
+      ['/demo/delivery-exception-review', '/demo/fraud-reimbursement-review', command])
+    await scenarios.filter({ hasText: 'E.T Agent Command Centre' }).click()
     await visible(page.getByRole('heading', { level: 1, name: /Command Centre/i }))
     assert.equal(page.url(), origin + command)
     await visible(page.locator('#audit-record').getByText('No temporary Decision Record'))
