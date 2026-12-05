@@ -450,8 +450,8 @@ for (const viewport of [
     await button('Previous').click()
     await assertInView('Example AI analysis')
     await analysis.click()
-    assert.equal(await analysis.getAttribute('aria-expanded'), 'false')
-    assert.equal(await page.getByRole('heading', { name: 'Example AI analysis', exact: true }).count(), 0)
+    assert.equal(await analysis.getAttribute('aria-expanded'), 'true')
+    await assertInView('Example AI analysis')
     const stages = await timeline.locator('.governance-timeline__button').all()
     assert.equal(stages.length, 8)
     for (const stage of stages) {
@@ -461,6 +461,28 @@ for (const viewport of [
       assert.equal(await timeline.locator('button[aria-expanded="true"]').count(), 1)
     }
     assert.ok(await button('Next').isDisabled())
+
+    // Mimic scrolling back up until Request is near the lower half, not
+    // already parked below the sticky header by an automated click.
+    const driftBackToRequest = () => request.evaluate(element => {
+      const target = scrollY + element.getBoundingClientRect().top - innerHeight * 0.6
+      window.scrollTo({ top: target, behavior: 'instant' })
+    })
+    const assertRequestAtFront = async () => {
+      const header = await page.locator('.site-header').boundingBox()
+      const trigger = await request.boundingBox()
+      const offset = trigger.y - (header.y + header.height)
+      assert.ok(offset >= -1 && offset <= 60, 'Request should move just below the header, offset=' + offset)
+      await assertInView('Request')
+      const outcome = panel.locator('.walkthrough-stage-detail__title')
+      assert.ok(await outcome.isVisible())
+    }
+    await driftBackToRequest()
+    await request.click()
+    await assertRequestAtFront()
+    await driftBackToRequest()
+    await request.click()
+    await assertRequestAtFront()
   })
 }
 
