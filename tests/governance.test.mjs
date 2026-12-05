@@ -545,6 +545,30 @@ test('bank review gates case access, amendment, and risk acknowledgement before 
   assert.equal(await record.count(), 0)
 })
 
+test('banking inbox and Human Review stay reachable on short landscape phones', async () => {
+  for (const viewport of [{ width: 780, height: 360 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto(banking)
+    await visible(page.getByText(/no bank account or banking system is connected/i))
+    await button('Open review').click()
+    const nav = page.getByRole('navigation', { name: 'Fraud reimbursement review workflow' })
+    await button(/human review/i, nav).click()
+    const heading = page.getByRole('heading', { name: 'Human Review', exact: true })
+    await page.waitForFunction(() => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLElement) || el.id !== 'bank-view-review') return false
+      const rect = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      return rect.bottom <= innerHeight && el.contains(hit)
+    })
+    assert.ok(await heading.evaluate(el => document.activeElement === el))
+    const rationale = page.getByRole('textbox', { name: 'Human rationale' })
+    await rationale.click()
+    await rationale.fill('Fictional case requires more evidence.')
+    assert.equal(await rationale.inputValue(), 'Fictional case requires more evidence.')
+  }
+})
+
 test('Command Centre approval is version-bound and checkpoint replay grants no authority', async () => {
   await page.goto(command)
   await shown('No live integrations')
