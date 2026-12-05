@@ -28,40 +28,38 @@ export function GovernanceWalkthrough() {
   const activeStage = governanceWalkthroughStages[activeIndex]
   const stageCount = governanceWalkthroughStages.length
 
-  useLayoutEffect(() => {
-    const source = mobileNavigation.current
-    mobileNavigation.current = null
-    if (!inline || !source || !walkthrough.current) return
-
-    const button = walkthrough.current.querySelector<HTMLButtonElement>(
+  function bringStageIntoView(source: 'stage' | 'controls') {
+    const button = walkthrough.current?.querySelector<HTMLButtonElement>(
       '[aria-current="step"]',
     )
-    const heading = walkthrough.current.querySelector<HTMLHeadingElement>(
+    const heading = walkthrough.current?.querySelector<HTMLHeadingElement>(
       '.walkthrough-stage-detail__title',
     )
     if (!button || !heading) return
 
-    // Opening another row removes the old panel and can shift the selected
-    // button above the viewport or underneath the sticky site header.
-    const headerBottom = document.querySelector('.site-header')
-      ?.getBoundingClientRect().bottom ?? 0
-    if (button.getBoundingClientRect().top < Math.max(0, headerBottom) ||
-        heading.getBoundingClientRect().bottom > window.innerHeight - 16) {
-      button.scrollIntoView({ block: 'start', behavior: 'instant' })
-    }
+    // Align every selected row in the same place on a small screen. Merely
+    // checking that its heading is visible can leave the explanation below
+    // the fold, especially when returning to the first stage.
+    button.scrollIntoView({ block: 'start', behavior: 'instant' })
 
-    // Keep keyboard focus on the accordion trigger; Previous/Next replace
-    // their entire panel, so focus the new stage heading instead.
+    // The accordion trigger remains the keyboard target unless its internal
+    // Previous/Next button was replaced, in which case focus the new heading.
     if (source === 'controls') heading.focus({ preventScroll: true })
     else button.focus({ preventScroll: true })
+  }
+
+  useLayoutEffect(() => {
+    const source = mobileNavigation.current
+    mobileNavigation.current = null
+    if (inline && source) bringStageIntoView(source)
   }, [activeIndex, expanded, inline])
 
   const selectStage = (index: number) => {
-    if (inline && expanded && index === activeIndex) {
-      setExpanded(false)
-      return
-    }
     if (inline) {
+      if (expanded && index === activeIndex) {
+        bringStageIntoView('stage')
+        return
+      }
       mobileNavigation.current = 'stage'
       setExpanded(true)
     }
