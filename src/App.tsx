@@ -25,6 +25,7 @@ import {
   UserCheck,
   Workflow,
 } from 'lucide-react'
+import { ApprovalDemoVideo } from './components/ApprovalDemoVideo'
 import { Badge } from './components/Badge'
 import { Card } from './components/Card'
 import { Icon } from './components/Icon'
@@ -1764,6 +1765,7 @@ function App() {
               >
                 Choose a use case
               </a>
+              <ApprovalDemoVideo />
               <a
                 className="ui-button ui-button--outline ui-button--lg"
                 href="#contact"
