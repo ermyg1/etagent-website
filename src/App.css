@@ -1501,6 +1501,15 @@
     inset 0 1px 0 rgb(255 255 255 / 0.5);
 }
 
+/* Muted steel-blue accent is scoped to the first-time visitor's primary action. */
+.ui-button--primary.homepage-hero__use-cases {
+  background: linear-gradient(180deg, #9fb7c9, #7494ad);
+}
+
+.ui-button--primary.homepage-hero__use-cases:hover:not(:disabled) {
+  background: linear-gradient(180deg, #afc4d3, #82a0b7);
+}
+
 .ui-button--secondary {
   color: #081310;
   background:

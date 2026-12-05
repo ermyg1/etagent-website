@@ -260,14 +260,21 @@ for (const width of [320, 375, 768, 1440]) {
       element.id === location.hash.slice(1) && element.scrollWidth <= element.clientWidth &&
       document.documentElement.scrollWidth <= document.documentElement.clientWidth))
     const links = hero.getByRole('link')
-    assert.deepEqual(await links.allTextContents(), ['Try the approval demo', 'Request Architecture Review'])
-    assert.equal(await links.first().getAttribute('href'), command)
+    assert.deepEqual(await links.allTextContents(), ['Choose a use case', 'Request Architecture Review'])
+    assert.equal(await links.first().getAttribute('href'), '/use-cases')
     assert.equal(await links.last().getAttribute('href'), '#contact')
     await links.last().focus()
     await page.keyboard.press('Shift+Tab')
     assert.ok(await links.first().evaluate(element =>
       element === document.activeElement && getComputedStyle(element).outlineStyle !== 'none'))
     await page.keyboard.press('Enter')
+    await visible(page.getByRole('heading', { level: 1, name: /Governed workflows/i }))
+    assert.equal(page.url(), origin + '/use-cases')
+    const scenarios = page.locator('.use-case-card')
+    assert.equal(await scenarios.count(), 3)
+    assert.deepEqual(await scenarios.evaluateAll(cards => cards.map(card => card.getAttribute('href'))),
+      ['/demo/delivery-exception-review', '/demo/fraud-reimbursement-review', command])
+    await scenarios.filter({ hasText: 'E.T Agent Command Centre' }).click()
     await visible(page.getByRole('heading', { level: 1, name: /Command Centre/i }))
     assert.equal(page.url(), origin + command)
     await visible(page.locator('#audit-record').getByText('No temporary Decision Record'))

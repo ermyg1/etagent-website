@@ -1764,10 +1764,10 @@ function App() {
             </p>
             <div className="homepage-hero__actions" aria-label="Hero calls to action">
               <a
-                className="ui-button ui-button--primary ui-button--lg"
-                href="/demo/command-centre"
+                className="ui-button ui-button--primary ui-button--lg homepage-hero__use-cases"
+                href="/use-cases"
               >
-                Try the approval demo
+                Choose a use case
               </a>
               <a
                 className="ui-button ui-button--outline ui-button--lg"
