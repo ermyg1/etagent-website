@@ -413,6 +413,70 @@ test('walkthrough distinguishes illustrative human approval, simulated execution
   await shown('Sample evidence fields')
 })
 
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+]) {
+  test('walkthrough opens each selected stage in view at ' + viewport.width + 'px', async () => {
+    await page.setViewportSize(viewport)
+    await page.goto('/governance-demo')
+    const timeline = page.getByRole('list', { name: 'Governance walkthrough stages' })
+    const request = button(/request$/i, timeline)
+    const analysis = button(/example AI analysis/i, timeline)
+    const assertInView = async name => {
+      const heading = page.getByRole('heading', { name, exact: true })
+      const header = await page.locator('.site-header').boundingBox()
+      const box = await heading.boundingBox()
+      assert.ok(box && box.y >= header.y + header.height - 1, 'Heading must clear the sticky header')
+      assert.ok(box.y + box.height <= viewport.height, 'Heading must be visible without manual scrolling')
+      return heading
+    }
+    assert.equal(await request.getAttribute('aria-expanded'), 'false')
+    await request.click()
+    assert.equal(await request.getAttribute('aria-expanded'), 'true')
+    const panel = page.locator('#' + await request.getAttribute('aria-controls'))
+    assert.ok(await panel.evaluate(element => element.previousElementSibling?.localName === 'button'))
+    await assertInView('Request')
+    assert.ok(await button('Previous', panel).isDisabled())
+    await analysis.press('Enter')
+    assert.equal(await analysis.getAttribute('aria-expanded'), 'true')
+    assert.equal(await request.getAttribute('aria-expanded'), 'false')
+    assert.equal(await analysis.evaluate(element => document.activeElement === element), true)
+    await assertInView('Example AI analysis')
+    await button('Next').press('Enter')
+    const policyHeading = await assertInView('Policy Review')
+    assert.equal(await policyHeading.evaluate(element => document.activeElement === element), true)
+    await button('Previous').click()
+    await assertInView('Example AI analysis')
+    await analysis.click()
+    assert.equal(await analysis.getAttribute('aria-expanded'), 'false')
+    assert.equal(await page.getByRole('heading', { name: 'Example AI analysis', exact: true }).count(), 0)
+    const stages = await timeline.locator('.governance-timeline__button').all()
+    assert.equal(stages.length, 8)
+    for (const stage of stages) {
+      const title = await stage.locator('.governance-timeline__label').innerText()
+      await stage.click()
+      await assertInView(title)
+      assert.equal(await timeline.locator('button[aria-expanded="true"]').count(), 1)
+    }
+    assert.ok(await button('Next').isDisabled())
+  })
+}
+
+test('desktop walkthrough keeps its side-by-side stage list and detail pane', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/governance-demo')
+  const timeline = page.getByRole('list', { name: 'Governance walkthrough stages' })
+  const analysis = button(/example AI analysis/i, timeline)
+  assert.equal(await analysis.getAttribute('aria-expanded'), null)
+  await analysis.click()
+  assert.equal(await analysis.getAttribute('aria-current'), 'step')
+  const detail = page.getByRole('heading', { name: 'Example AI analysis', exact: true })
+  const [listBox, detailBox] = await Promise.all([timeline.boundingBox(), detail.boundingBox()])
+  assert.ok(detailBox.x > listBox.x + listBox.width, 'Desktop details must remain beside the list')
+})
+
 test('courier review requires a human decision, rationale and confirmations, then clears on refresh', async () => {
   await page.goto(courier)
   await shown(/no connection to a live delivery system/i)
