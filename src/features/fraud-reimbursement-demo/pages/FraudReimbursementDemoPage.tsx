@@ -190,9 +190,12 @@ export function FraudReimbursementDemoPage() {
           '.bank-nav[data-top-obstruction="horizontal"]',
         )
         const navigationList = navigation?.querySelector('ol') ?? null
-        const horizontalNavigation =
-          navigationList && getComputedStyle(navigationList).display === 'flex' ? navigation : null
-        const reservedOffset = reservedTopOffset([header, disclosure, horizontalNavigation])
+        const compactNavigation = navigation?.querySelector<HTMLElement>('.bank-nav__compact')
+        const mobileNavigation = (
+          (navigationList && getComputedStyle(navigationList).display === 'flex') ||
+          (compactNavigation && getComputedStyle(compactNavigation).display !== 'none')
+        ) ? navigation : null
+        const reservedOffset = reservedTopOffset([header, disclosure, mobileNavigation])
         const top = scrollY + heading.getBoundingClientRect().top - reservedOffset - 16
 
         scrollTo({
@@ -365,7 +368,9 @@ export function FraudReimbursementDemoPage() {
               intro={
                 safeActive === 'inbox'
                   ? 'Select the only full-detail synthetic case to begin.'
-                  : 'Only this active workflow section is rendered.'
+                  : safeActive === 'review' && !record
+                    ? 'Complete Human Review to unlock the Decision Record. This cannot trigger a real action.'
+                    : undefined
               }
               number={String(bankingViews.indexOf(meta) + 1).padStart(2, '0')}
               title={meta.label}
