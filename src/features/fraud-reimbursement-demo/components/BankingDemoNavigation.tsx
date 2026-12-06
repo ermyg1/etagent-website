@@ -42,6 +42,14 @@ export function BankingDemoNavigation({
   selectedCaseId,
 }: BankingDemoNavigationProps) {
   const ref = useRef<HTMLElement>(null)
+  const index = bankingViews.findIndex((view) => view.id === activeView)
+  const isLocked = (id: DemoViewId) =>
+    (caseSpecificViews.includes(id) && selectedCaseId === null) ||
+    (id === 'record' && !recordUnlocked)
+  const previous = bankingViews[index - 1]
+  const next = bankingViews[index + 1]
+  const previousAvailable = previous && !isLocked(previous.id)
+  const nextAvailable = next && !isLocked(next.id)
 
   useEffect(() => {
     const nav = ref.current
@@ -66,11 +74,36 @@ export function BankingDemoNavigation({
       data-top-obstruction="horizontal"
       ref={ref}
     >
+      <div className="bank-nav__compact">
+        <label htmlFor="bank-mobile-stage">Stage {index + 1} of {bankingViews.length}</label>
+        <select
+          id="bank-mobile-stage"
+          aria-label="Choose a workflow stage"
+          value={activeView}
+          onChange={(event) => {
+            const view = bankingViews.find(({ id }) => id === event.target.value)
+            if (view && !isLocked(view.id)) onNavigate(view.id)
+          }}
+        >
+          {bankingViews.map(({ id, label }) => (
+            <option disabled={isLocked(id)} key={id} value={id}>
+              {label}{isLocked(id) ? ' (locked)' : ''}
+            </option>
+          ))}
+        </select>
+        <div className="bank-nav__controls">
+          <button disabled={!previousAvailable} onClick={() => previousAvailable && onNavigate(previous.id)} type="button">
+            Previous
+          </button>
+          <button disabled={!nextAvailable} onClick={() => nextAvailable && onNavigate(next.id)} type="button">
+            Next
+          </button>
+        </div>
+      </div>
       <ol>
         {bankingViews.map((view, index) => {
           const caseLocked = caseSpecificViews.includes(view.id) && selectedCaseId === null
-          const recordLocked = view.id === 'record' && !recordUnlocked
-          const locked = caseLocked || recordLocked
+          const locked = isLocked(view.id)
           const explanationId = caseLocked
             ? 'bank-case-sections-lock-explanation'
             : 'bank-record-lock-explanation'

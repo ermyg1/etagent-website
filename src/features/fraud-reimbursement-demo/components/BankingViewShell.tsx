@@ -4,7 +4,7 @@ type BankingViewShellProps = {
   id: string
   number: string
   title: string
-  intro: string
+  intro?: string
   children: ReactNode
 }
 
@@ -22,7 +22,7 @@ export function BankingViewShell({
         <h2 className="type-heading-2" id={`bank-view-${id}`} tabIndex={-1}>
           {title}
         </h2>
-        <p>{intro}</p>
+        {intro && <p>{intro}</p>}
       </header>
       {children}
     </section>

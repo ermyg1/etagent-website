@@ -12,7 +12,9 @@ let server, browser, page, context, origin, unexpectedRequests
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
   origin = 'http://127.0.0.1:' + server.httpServer.address().port
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await chromium.launch(process.env.PLAYWRIGHT_EXECUTABLE_PATH
+    ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
+    : { channel: 'chrome' })
 })
 after(async () => {
   try { await browser?.close() } finally { await server?.close() }
@@ -567,6 +569,44 @@ test('bank review gates case access, amendment, and risk acknowledgement before 
   assert.equal(await record.count(), 0)
 })
 
+test('phone fraud navigation keeps each stage reachable without horizontal scrolling', async () => {
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 740 })
+    await page.goto(banking)
+    const nav = page.getByRole('navigation', { name: 'Fraud reimbursement review workflow' })
+    const picker = nav.getByRole('combobox', { name: 'Choose a workflow stage' })
+    const next = button('Next', nav)
+    const previous = button('Previous', nav)
+    assert.ok(await next.isDisabled())
+    assert.ok(await picker.locator('option[value="review"]').isDisabled())
+    await button('Open review').click()
+    const ids = ['overview', 'evidence', 'timeline', 'policy', 'circumstances', 'impact', 'recommendation', 'review']
+    for (const id of ids) {
+      assert.equal(await picker.inputValue(), id)
+      await page.waitForFunction((id) => {
+        const el = document.getElementById('bank-view-' + id)
+        if (!el || document.activeElement !== el) return false
+        const rect = el.getBoundingClientRect()
+        return rect.top >= 0 && rect.bottom <= innerHeight &&
+          el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+      }, id)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+      if (id !== 'review') {
+        assert.ok(await next.isEnabled())
+        assert.ok((await next.boundingBox()).height >= 44)
+        await next.click()
+      }
+    }
+    assert.ok(await picker.locator('option[value="record"]').isDisabled())
+    assert.ok(await next.isDisabled())
+    await page.getByRole('textbox', { name: 'Human rationale' }).fill('Ask for more evidence.')
+    await previous.click()
+    assert.equal(await picker.inputValue(), 'recommendation')
+    await picker.selectOption('review')
+    assert.equal(await page.getByRole('textbox', { name: 'Human rationale' }).inputValue(), 'Ask for more evidence.')
+  }
+})
+
 test('banking inbox and Human Review stay reachable on short landscape phones', async () => {
   for (const viewport of [{ width: 780, height: 360 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport)
@@ -574,7 +614,7 @@ test('banking inbox and Human Review stay reachable on short landscape phones', 
     await visible(page.getByText(/no bank account or banking system is connected/i))
     await button('Open review').click()
     const nav = page.getByRole('navigation', { name: 'Fraud reimbursement review workflow' })
-    await button(/human review/i, nav).click()
+    await nav.getByRole('combobox', { name: 'Choose a workflow stage' }).selectOption('review')
     const heading = page.getByRole('heading', { name: 'Human Review', exact: true })
     await page.waitForFunction(() => {
       const el = document.activeElement

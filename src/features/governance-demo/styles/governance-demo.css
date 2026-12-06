@@ -468,9 +468,17 @@
 }
 
 @media (max-width: 767px) {
-  .governance-demo-views__header,
-  .governance-workspace__header {
+  .governance-demo-views__header {
     margin-bottom: var(--space-xl);
+  }
+
+  .governance-workspace__header {
+    margin-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
+  }
+
+  .governance-workspace__header .type-body-large {
+    font-size: 1rem;
   }
 
   .governance-demo-toggle {
