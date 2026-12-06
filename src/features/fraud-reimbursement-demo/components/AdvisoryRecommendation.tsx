@@ -18,7 +18,7 @@ const recommendationDetails = [
   ],
 ] as const
 
-export function AdvisoryRecommendation() {
+export function AdvisoryRecommendation({ onReview }: { onReview: () => void }) {
   return (
     <>
       <div className="bank-recommendation">
@@ -37,6 +37,7 @@ export function AdvisoryRecommendation() {
         <strong>This is not a final fraud determination, reimbursement approval or rejection.</strong>{' '}
         No bank or payment action will occur.
       </p>
+      <button type="button" onClick={onReview}>Continue to Human Review</button>
     </>
   )
 }

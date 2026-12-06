@@ -347,6 +347,50 @@
   border-radius: var(--radius-lg);
 }
 
+/* Keep landmark focus visible at the top without framing the entire page. */
+.page-layout__main:focus:has(> .fraud-reimbursement-demo) {
+  outline: 0;
+  box-shadow: inset 0 3px var(--color-focus);
+}
+
+@media (forced-colors: active) {
+  .page-layout__main:focus:has(> .fraud-reimbursement-demo) {
+    border-top: 3px solid Highlight;
+  }
+}
+
+.fraud-reimbursement-demo .bank-record-outcome h3 {
+  margin: 0 0 var(--space-sm);
+  color: var(--color-text-strong);
+}
+
+.fraud-reimbursement-demo .bank-record-outcome p {
+  margin-top: 0;
+}
+
+.fraud-reimbursement-demo .bank-record-outcome p,
+.fraud-reimbursement-demo .bank-record-note {
+  margin-bottom: 0;
+}
+
+.fraud-reimbursement-demo .bank-record-audit {
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.fraud-reimbursement-demo .bank-record-audit summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.fraud-reimbursement-demo .bank-record-rules {
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
 .fraud-reimbursement-demo .bank-record {
   display: grid;
   gap: 1px;

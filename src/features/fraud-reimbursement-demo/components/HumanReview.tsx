@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { recommendation } from './AdvisoryRecommendation'
 import { reviewConfirmations, unresolvedRiskAcknowledgement } from '../data/review'
 import type { HumanDecision, HumanReviewDraft } from '../types'
 
@@ -68,6 +69,11 @@ export function HumanReview({
 
   return (
     <form noValidate onSubmit={submit}>
+      <div className="bank-recommendation">
+        <span>Advisory recommendation</span>
+        <h3>{recommendation}</h3>
+        <p>You can accept, amend or reject it. No real action follows.</p>
+      </div>
       <p>
         <strong>Reviewer role:</strong> Senior Fraud Reimbursement Reviewer (fixed fictional role)
       </p>
