@@ -458,6 +458,11 @@ export function ImpactSummary({ onNavigate }: ViewProps) {
   )
 }
 
+const redeliveryRecommendation =
+  'Arrange a priority redelivery without applying an additional customer charge while the case remains unresolved.'
+const driverPaymentRecommendation =
+  'Do not approve a deduction or payment reduction until the complete call evidence and access-attempt information have been reviewed.'
+
 export function Recommendation({ onNavigate }: ViewProps) {
   return (
     <ViewShell
@@ -472,17 +477,11 @@ export function Recommendation({ onNavigate }: ViewProps) {
         </div>
         <section>
           <span className="delivery-demo-kicker">Recommended immediate response</span>
-          <h3>
-            Arrange a priority redelivery without applying an additional customer charge
-            while the case remains unresolved.
-          </h3>
+          <h3>{redeliveryRecommendation}</h3>
         </section>
         <section>
           <span className="delivery-demo-kicker">Driver-payment recommendation</span>
-          <p>
-            Do not approve a deduction or payment reduction until the complete call evidence
-            and access-attempt information have been reviewed.
-          </p>
+          <p>{driverPaymentRecommendation}</p>
         </section>
         <section>
           <span className="delivery-demo-kicker">Evidence requests</span>
@@ -520,9 +519,9 @@ export function HumanReview({ onNavigate, onRecordDecision, recorded }: HumanRev
   const [rationale, setRationale] = useState('')
   const [checked, setChecked] = useState<boolean[]>(confirmations.map(() => false))
   const [recommendationResponse, setRecommendationResponse] =
-    useState<DecisionRecordData['recommendationResponse']>('Accepted')
+    useState<DecisionRecordData['recommendationResponse'] | ''>('')
   const canSubmit =
-    decision !== '' && rationale.trim().length > 0 && checked.every(Boolean)
+    decision !== '' && recommendationResponse !== '' && rationale.trim().length > 0 && checked.every(Boolean)
 
   if (recorded) {
     return (
@@ -538,7 +537,7 @@ export function HumanReview({ onNavigate, onRecordDecision, recorded }: HumanRev
 
   const submitDecision = (event: FormEvent) => {
     event.preventDefault()
-    if (!canSubmit || !decision) return
+    if (!canSubmit || !decision || !recommendationResponse) return
 
     onRecordDecision({
       decision,
@@ -556,25 +555,16 @@ export function HumanReview({ onNavigate, onRecordDecision, recorded }: HumanRev
   return (
     <ViewShell
       eyebrow="Authorised human boundary"
-      introduction="Record a temporary demonstration decision after reviewing evidence, policy, and impact. This form cannot perform an external action."
+      introduction="Read the recommendation, then record your decision. No real action will be taken."
       title="Human Review"
     >
+      <Card className="delivery-demo-recommendation" variant="elevated">
+        <h3>Advisory recommendation</h3>
+        <p>{redeliveryRecommendation}</p>
+        <p>{driverPaymentRecommendation}</p>
+        <p>Evidence is still outstanding. This recommendation is not approval.</p>
+      </Card>
       <form className="delivery-demo-review" onSubmit={submitDecision}>
-        <fieldset>
-          <legend>Select a demonstration decision</legend>
-          <div className="delivery-demo-choice-grid">
-            {decisionOptions.map((option) => (
-              <Radio
-                checked={decision === option}
-                key={option}
-                label={option}
-                name="demonstration-decision"
-                onChange={() => setDecision(option)}
-                value={option}
-              />
-            ))}
-          </div>
-        </fieldset>
         <fieldset>
           <legend>Recommendation response</legend>
           <div className="delivery-demo-choice-row">
@@ -585,6 +575,21 @@ export function HumanReview({ onNavigate, onRecordDecision, recorded }: HumanRev
                 label={option}
                 name="recommendation-response"
                 onChange={() => setRecommendationResponse(option)}
+                value={option}
+              />
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Select a demonstration decision</legend>
+          <div className="delivery-demo-choice-grid">
+            {decisionOptions.map((option) => (
+              <Radio
+                checked={decision === option}
+                key={option}
+                label={option}
+                name="demonstration-decision"
+                onChange={() => setDecision(option)}
                 value={option}
               />
             ))}
@@ -623,7 +628,7 @@ export function HumanReview({ onNavigate, onRecordDecision, recorded }: HumanRev
           <div aria-live="polite">
             {canSubmit
               ? 'All demonstration review requirements are complete.'
-              : 'Select a decision, enter a rationale, and complete every confirmation.'}
+              : 'Respond to the recommendation, select a decision, explain why and complete every confirmation.'}
           </div>
           <Button disabled={!canSubmit} size="lg" type="submit">
             Record demonstration decision

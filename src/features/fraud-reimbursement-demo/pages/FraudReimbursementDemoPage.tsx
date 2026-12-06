@@ -76,38 +76,15 @@ const makeId = () => {
   }
 }
 
-const topObstructionRect = (element: HTMLElement | null) => {
-  if (!element || element.getClientRects().length === 0) return null
+const stickyBottom = (element: HTMLElement | null) => {
+  if (!element || element.getClientRects().length === 0) return 0
 
   const style = getComputedStyle(element)
-  if (
-    style.display === 'none' ||
-    style.visibility === 'hidden' ||
-    (style.position !== 'sticky' && style.position !== 'fixed')
-  ) {
-    return null
-  }
+  if (style.position !== 'sticky' && style.position !== 'fixed') return 0
 
-  const rect = element.getBoundingClientRect()
-  return rect.height > 0 && rect.bottom > 0 ? rect : null
-}
-
-const reservedTopOffset = (elements: (HTMLElement | null)[]) => {
-  const intervals = elements
-    .map(topObstructionRect)
-    .filter((rect): rect is DOMRect => rect !== null)
-    .map((rect) => [Math.max(0, rect.top), Math.max(0, rect.bottom)] as const)
-    .sort(([left], [right]) => left - right)
-
-  let total = 0
-  let coveredUntil = 0
-  for (const [start, end] of intervals) {
-    if (end > coveredUntil) {
-      total += end - Math.max(start, coveredUntil)
-      coveredUntil = end
-    }
-  }
-  return total
+  // Use the final pinned position, not the current one. Submitting the form
+  // can shrink the workspace before the browser settles its scroll position.
+  return (Number.parseFloat(style.top) || 0) + element.offsetHeight
 }
 
 export function FraudReimbursementDemoPage() {
@@ -195,7 +172,7 @@ export function FraudReimbursementDemoPage() {
           (navigationList && getComputedStyle(navigationList).display === 'flex') ||
           (compactNavigation && getComputedStyle(compactNavigation).display !== 'none')
         ) ? navigation : null
-        const reservedOffset = reservedTopOffset([header, disclosure, mobileNavigation])
+        const reservedOffset = Math.max(...[header, disclosure, mobileNavigation].map(stickyBottom))
         const top = scrollY + heading.getBoundingClientRect().top - reservedOffset - 16
 
         scrollTo({
@@ -236,6 +213,10 @@ export function FraudReimbursementDemoPage() {
     }
     if (record) {
       return null
+    }
+
+    if (reviewDraft.outcome === null) {
+      return 'Select a review outcome before recording a demonstration decision.'
     }
 
     const created: DecisionRecordData = {
@@ -297,7 +278,7 @@ export function FraudReimbursementDemoPage() {
     policy: <PolicyAssessment />,
     circumstances: <CustomerCircumstances />,
     impact: <ImpactSummary />,
-    recommendation: <AdvisoryRecommendation />,
+    recommendation: <AdvisoryRecommendation onReview={() => navigate('review')} />,
     review: record ? (
       <div className="bank-notice">
         <p>The temporary demonstration decision has already been recorded.</p>
@@ -367,9 +348,9 @@ export function FraudReimbursementDemoPage() {
               id={safeActive}
               intro={
                 safeActive === 'inbox'
-                  ? 'Select the only full-detail synthetic case to begin.'
+                  ? 'Select Open review to start. Inspect the evidence, read the recommendation, then record a fictional human decision.'
                   : safeActive === 'review' && !record
-                    ? 'Complete Human Review to unlock the Decision Record. This cannot trigger a real action.'
+                    ? 'Read the recommendation below. Choose an outcome, explain why and complete the checks to unlock the record.'
                     : undefined
               }
               number={String(bankingViews.indexOf(meta) + 1).padStart(2, '0')}
